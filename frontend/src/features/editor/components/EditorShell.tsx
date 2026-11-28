@@ -13,7 +13,7 @@ import { ToolPanel, ToolStrip } from './panels/ToolPanel';
 import { PlayerControls } from './player/PlayerControls';
 import { VideoStage } from './player/VideoStage';
 import { Timeline } from './timeline/Timeline';
-import { EditorToolbar, ProjectTitle, SaveIndicator, UndoRedoButtons } from './toolbar/EditorToolbar';
+import { EditorToolbar, EditVideoButton, ProjectTitle, ReportProblemButton, SaveIndicator, UndoRedoButtons } from './toolbar/EditorToolbar';
 import { useLeaveEditor } from '../hooks/useLeaveEditor';
 
 const Player = memo(function Player({ compact = false }: { compact?: boolean }) {
@@ -84,6 +84,8 @@ function MobileEditor() {
         </div>
         <div className="ed-toolbar-group">
           <UndoRedoButtons />
+          <EditVideoButton compact />
+          <ReportProblemButton />
         </div>
       </header>
       <Player compact />

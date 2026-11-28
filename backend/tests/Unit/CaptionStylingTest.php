@@ -292,4 +292,72 @@ class CaptionStylingTest extends TestCase
         $this->assertMatchesRegularExpression('/\\\\t\(580,800,\\\\1a&HFF&\\\\3a&HFF&\)\}එක/u', $last);
         $this->assertMatchesRegularExpression('/\\\\t\(460,680,\\\\1a&HFF&\\\\3a&HFF&\)\}තුන/u', $last);
     }
+
+    /** @return list<string> */
+    private function events(string $ass): array
+    {
+        return array_values(array_filter(explode("\n", $ass), fn ($l) => str_starts_with($l, 'Dialogue:') && ! str_contains($l, ',Watermark,')));
+    }
+
+    /** [start, end] seconds of a Dialogue line. */
+    private function span(string $event): array
+    {
+        $toSeconds = fn (string $t) => (fn ($h, $m, $s) => $h * 3600 + $m * 60 + $s)(...array_map('floatval', explode(':', $t)));
+        $parts = explode(',', $event);
+
+        return [$toSeconds($parts[1]), $toSeconds($parts[2])];
+    }
+
+    public function test_only_one_caption_shows_at_a_time_like_the_preview(): void
+    {
+        // Bold: pops in, stays fully visible to its end, thick outline and an offset shadow.
+        $bold = ['animation' => 'pop', 'lineTransition' => 'none', 'outlineWidth' => 8, 'shadowOpacity' => 70, 'shadowBlur' => 0, 'shadowOffsetY' => 6, 'backgroundOpacity' => 0];
+        $ass = $this->renderer->render([
+            ['start' => 2.5, 'end' => 4.0, 'text' => 'Two'],
+            ['start' => 1.0, 'end' => 3.0, 'text' => 'One'], // runs past the start of "Two"
+            ['start' => 4.0, 'end' => 5.0, 'text' => '   '], // empty: never takes over
+        ], $bold, 1920, 1080);
+
+        $events = $this->events($ass);
+        $one = array_values(array_filter($events, fn ($e) => str_ends_with($e, 'One')));
+        $two = array_values(array_filter($events, fn ($e) => str_ends_with($e, 'Two')));
+        $this->assertCount(2, $one, 'shadow + text');
+        $this->assertCount(2, $two);
+        foreach ($one as $e) {
+            $this->assertSame([1.0, 2.5], $this->span($e), '"One" ends where "Two" starts');
+        }
+        foreach ($two as $e) {
+            $this->assertSame([2.5, 4.0], $this->span($e));
+            $this->assertStringContainsString('\fscx60\fscy60\t(0,230,0.6,\fscx104\fscy104)\t(230,340,\fscx100\fscy100)', $e, 'pops like the preview');
+        }
+    }
+
+    public function test_word_by_word_styles_are_cut_off_when_the_next_line_starts(): void
+    {
+        $words = [['text' => 'Hello', 'start' => 1.0, 'end' => 1.6], ['text' => 'there', 'start' => 1.6, 'end' => 2.4], ['text' => 'friend', 'start' => 2.4, 'end' => 3.0]];
+        $ass = $this->renderer->render([
+            ['start' => 1.0, 'end' => 3.0, 'text' => 'Hello there friend', 'words' => $words],
+            ['start' => 2.0, 'end' => 3.5, 'text' => 'Next'],
+        ], ['animation' => 'karaoke', 'shadowOpacity' => 0, 'backgroundOpacity' => 0], 1920, 1080);
+
+        $first = array_filter($this->events($ass), fn ($e) => ! str_ends_with($e, 'Next'));
+        $this->assertNotEmpty($first);
+        foreach ($first as $e) {
+            [$from, $to] = $this->span($e);
+            $this->assertLessThanOrEqual(2.0, $to, 'no word frame of the old line after the new one starts');
+            $this->assertLessThan(2.0, $from);
+        }
+    }
+
+    public function test_of_two_captions_starting_together_the_later_one_shows(): void
+    {
+        $ass = $this->renderer->render([
+            ['start' => 1.0, 'end' => 2.0, 'text' => 'Old'],
+            ['start' => 1.0, 'end' => 2.0, 'text' => 'New'],
+        ], ['animation' => 'none', 'shadowOpacity' => 0, 'backgroundOpacity' => 0], 1920, 1080);
+
+        $events = $this->events($ass);
+        $this->assertCount(1, $events);
+        $this->assertStringEndsWith('New', $events[0]);
+    }
 }

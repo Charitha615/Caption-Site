@@ -183,7 +183,7 @@ export const ImportCaptionsDialog = memo(function ImportCaptionsDialog() {
   ];
 
   return (
-    <Modal isOpen={open} onClose={onClose} title="Import captions" size="lg">
+    <Modal isOpen={open} onClose={onClose} title="Import captions" size="lg" className="ed-dialog">
       <div className="ed-imp">
         {/* 1. Script */}
         <section className="ed-imp-step">

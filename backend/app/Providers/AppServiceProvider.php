@@ -38,6 +38,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('moderate-reviews', fn (User $user) => $user->isAdmin());
         Gate::define('manage-payments', fn (User $user) => $user->isAdmin());
         Gate::define('manage-users', fn (User $user) => $user->isAdmin());
+        Gate::define('manage-issues', fn (User $user) => $user->isAdmin());
 
         // Signed media/download URLs must be generated with the public HTTPS scheme behind a proxy.
         if (str_starts_with((string) config('app.url'), 'https://')) {
@@ -92,5 +93,6 @@ class AppServiceProvider extends ServiceProvider
         ]);
         RateLimiter::for('exports', fn (Request $request) => Limit::perMinute(20)->by($byUser($request)));
         RateLimiter::for('media', fn (Request $request) => Limit::perMinute(600)->by($request->ip()));
+        RateLimiter::for('issue-reports', fn (Request $request) => Limit::perHour((int) config('support.reports_per_hour', 10))->by((string) $request->user()?->id));
     }
 }

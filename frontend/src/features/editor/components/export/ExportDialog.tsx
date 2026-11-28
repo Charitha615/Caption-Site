@@ -341,7 +341,7 @@ export function ExportDialog() {
   const recentVideos = items.filter((e) => e.type === 'mp4' && e.status === 'completed' && e.uuid !== focusUuid).slice(0, 3);
 
   return (
-    <Modal isOpen={open} onClose={close} title="Export" size="md">
+    <Modal isOpen={open} onClose={close} title="Export" size="md" className="ed-dialog">
       {isDemo ? (
         <p className="ed-help">Exports are not available in demo mode — open a saved project to export.</p>
       ) : (

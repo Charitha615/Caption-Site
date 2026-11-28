@@ -6,6 +6,8 @@ import {
   CloudOff,
   Download,
   Eye,
+  Clapperboard,
+  Bug,
   EyeOff,
   Keyboard,
   Loader2,
@@ -22,6 +24,9 @@ import { flush } from '../../services/autosave';
 import { useLeaveEditor } from '../../hooks/useLeaveEditor';
 import { renameProject } from '../../services/session';
 import { tip } from '../../shortcuts';
+import { useNavigate } from 'react-router-dom';
+import { videoEditorPathFor } from '../../../handoff/captionHandoff';
+import { ReportIssueDialog } from '../../../support/ReportIssueDialog';
 import { IconButton } from '../controls';
 
 function relativeTime(ts: number) {
@@ -113,6 +118,48 @@ export function UndoRedoButtons() {
   );
 }
 
+/** "Report a problem": a screenshot or short recording of what went wrong, sent to the team. */
+export function ReportProblemButton() {
+  const [open, setOpen] = useState(false);
+  const uuid = useEditorProjectStore((s) => s.projectUuid);
+  return (
+    <>
+      <IconButton tip="Report a problem" onClick={() => setOpen(true)}>
+        <Bug size={16} />
+      </IconButton>
+      <ReportIssueDialog isOpen={open} onClose={() => setOpen(false)} source="caption-studio" projectUuid={uuid} className="ed-dialog" />
+    </>
+  );
+}
+
+/** Opens this project's video and captions in the video editor (cuts, music, effects). */
+export function EditVideoButton({ compact = false }: { compact?: boolean }) {
+  const navigate = useNavigate();
+  const uuid = useEditorProjectStore((s) => s.projectUuid);
+  const hasVideo = useEditorProjectStore((s) => s.hasServerVideo);
+  const isDemo = useEditorProjectStore((s) => s.isDemo);
+  const { addToast } = useToastStore();
+  const [busy, setBusy] = useState(false);
+  if (isDemo || !uuid || !hasVideo) return null;
+  const go = async () => {
+    setBusy(true);
+    try {
+      await flush();
+    } catch {
+      addToast({ type: 'warning', message: 'Some caption changes are not saved yet. They will save when you come back.' });
+    } finally {
+      setBusy(false);
+    }
+    navigate(videoEditorPathFor(uuid));
+  };
+  return (
+    <button type="button" className="ed-btn is-ghost" disabled={busy} onClick={() => void go()} data-tip="Open this video in the video editor: cut, add music, effects and more">
+      {busy ? <Loader2 size={15} className="ed-spin" /> : <Clapperboard size={15} />}
+      {!compact && <span className="ed-hide-sm">Edit video</span>}
+    </button>
+  );
+}
+
 export const EditorToolbar = memo(function EditorToolbar({ showInspectorToggle }: { showInspectorToggle: boolean }) {
   const leave = useLeaveEditor();
   const isPreview = useUIStore((s) => s.isPreviewMode);
@@ -153,11 +200,13 @@ export const EditorToolbar = memo(function EditorToolbar({ showInspectorToggle }
         <IconButton tip={tip('Keyboard shortcuts', 'help')} onClick={() => ui().setShortcutsOpen(true)}>
           <Keyboard size={16} />
         </IconButton>
+        <ReportProblemButton />
         {showInspectorToggle && !isPreview && (
           <IconButton tip="Properties panel" active={inspectorOpen} onClick={() => ui().setInspectorOpen(!inspectorOpen)}>
             <PanelRight size={16} />
           </IconButton>
         )}
+        <EditVideoButton />
         <button type="button" className="ed-btn is-accent" onClick={() => ui().setExportOpen(true)}>
           <Download size={15} />
           Export

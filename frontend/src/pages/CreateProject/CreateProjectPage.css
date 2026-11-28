@@ -456,3 +456,7 @@
 .create-script-text { min-height: 120px; resize: vertical; line-height: 1.6; }
 .create-script-help { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 0; font-size: 0.8rem; opacity: 0.85; }
 .create-script-file { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+
+/* A video sent from the video editor */
+.create-from-editor { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 4px; padding: 12px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--brand-accent) 40%, transparent); background: color-mix(in srgb, var(--brand-accent) 10%, transparent); font-size: 0.9rem; line-height: 1.45; }
+.create-from-editor svg { flex: none; margin-top: 2px; color: var(--brand-accent); }

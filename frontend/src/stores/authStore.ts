@@ -24,6 +24,15 @@ interface AuthState {
   setUser: (user: User) => void;
 }
 
+/** Per-user caches that must not carry over to another account. */
+function clearUserCaches(): void {
+  useAiKeyStore.setState({ aiKey: null });
+  useUsageStore.setState({ usage: null, loadedAt: 0 });
+  useSettingsStore.setState({ settings: null });
+}
+
+let watchingOtherTabs = false;
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   token: safeStorage.get(STORAGE_KEYS.AUTH_TOKEN),
@@ -96,9 +105,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         isAuthenticated: false,
       });
       // Per-user caches must not leak into the next account signed in on this tab.
-      useAiKeyStore.setState({ aiKey: null });
-      useUsageStore.setState({ usage: null, loadedAt: 0 });
-      useSettingsStore.setState({ settings: null });
+      clearUserCaches();
     }
   },
 
@@ -124,6 +131,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   initializeAuth: async () => {
+    if (!watchingOtherTabs && typeof window !== 'undefined') {
+      watchingOtherTabs = true;
+      window.addEventListener('storage', (event) => {
+        if (event.key !== null && event.key !== STORAGE_KEYS.AUTH_TOKEN && event.key !== STORAGE_KEYS.USER_DATA) return;
+        syncWithOtherTabs(event.key);
+      });
+    }
     const token = safeStorage.get(STORAGE_KEYS.AUTH_TOKEN);
     const cachedUser = safeStorage.get(STORAGE_KEYS.USER_DATA);
 
@@ -145,3 +159,33 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ isInitialized: true });
   },
 }));
+
+/**
+ * Another tab signed in, signed out or switched account. Every request reads the token from the
+ * shared storage, so this tab must show the same account: otherwise it keeps showing the old
+ * user (an admin's menu, say) while its requests already act as the new one.
+ */
+export function syncWithOtherTabs(changedKey: string | null): void {
+  const store = useAuthStore.getState();
+  const token = safeStorage.get(STORAGE_KEYS.AUTH_TOKEN);
+  if (token === store.token) {
+    // Same account: take its updated details (e.g. a name changed in the other tab).
+    if (changedKey === STORAGE_KEYS.USER_DATA && token) {
+      try {
+        const cached = safeStorage.get(STORAGE_KEYS.USER_DATA);
+        if (cached) useAuthStore.setState({ user: JSON.parse(cached) });
+      } catch {
+        /* ignore a half-written value */
+      }
+    }
+    return;
+  }
+  clearUserCaches();
+  if (!token) {
+    useAuthStore.setState({ user: null, token: null, isAuthenticated: false });
+    return;
+  }
+  // A different account: nothing of the old user is shown while the new one loads.
+  useAuthStore.setState({ user: null, token, isAuthenticated: true });
+  void store.fetchMe();
+}

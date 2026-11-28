@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Rules\NotDisposableEmail;
 use App\Support\PhoneNumber;
 use App\Support\SignupAttribution;
 use Illuminate\Foundation\Http\FormRequest;
@@ -18,7 +19,7 @@ class RegisterRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email', new NotDisposableEmail],
             'password' => ['required', 'string', 'max:255', Password::min(8)->letters()->numbers()],
             'whatsapp_number' => PhoneNumber::rules(),
             'whatsapp_opt_in' => ['nullable', 'boolean'],

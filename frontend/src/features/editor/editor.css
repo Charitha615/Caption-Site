@@ -3,7 +3,8 @@
    Palette: chrome #111827 · workspace #171717 · primary #5B21B6 · accent #F97316
    ===================================================================== */
 
-.cap-editor {
+.cap-editor,
+.ed-dialog {
   --ed-chrome: #111827;
   --ed-chrome-2: #0d1320;
   --ed-workspace: #171717;
@@ -30,7 +31,22 @@
   --ed-radius: 8px;
   --ed-radius-sm: 6px;
   --ed-font: 'Inter', 'Noto Sans Sinhala', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
 
+/* Editor dialogs are drawn outside .cap-editor (in a portal): give them the editor's dark look. */
+.modal-container.ed-dialog {
+  background: var(--ed-chrome);
+  border-color: var(--ed-border-strong);
+  color: var(--ed-text);
+  font-family: var(--ed-font);
+}
+.ed-dialog .modal-header { border-color: var(--ed-border); }
+.ed-dialog .modal-title { color: var(--ed-text-strong); }
+.ed-dialog .modal-close-btn { color: var(--ed-muted); }
+.ed-dialog .modal-close-btn:hover { background: var(--ed-hover); color: var(--ed-text-strong); }
+.ed-dialog .modal-footer { border-color: var(--ed-border); }
+
+.cap-editor {
   position: fixed;
   inset: 0;
   z-index: 50;

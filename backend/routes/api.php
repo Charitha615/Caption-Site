@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\CaptionController;
 use App\Http\Controllers\Api\CaptionTemplateController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\ExportController;
+use App\Http\Controllers\Api\IssueReportController;
 use App\Http\Controllers\Api\MediaStreamController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PasswordResetController;
@@ -113,6 +114,15 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::delete('/users/{user:uuid}/projects', [AdminUserController::class, 'deleteProjects']);
     });
 
+    // Problem reports from the editors.
+    Route::post('/issues', [IssueReportController::class, 'store'])->middleware('throttle:issue-reports');
+    Route::get('/issues', [IssueReportController::class, 'mine']);
+    Route::get('/issues/{issue}/attachment', [IssueReportController::class, 'attachment']);
+    Route::middleware('can:manage-issues')->prefix('admin')->group(function () {
+        Route::get('/issues', [IssueReportController::class, 'adminIndex']);
+        Route::patch('/issues/{issue}', [IssueReportController::class, 'update']);
+    });
+
     Route::middleware('can:moderate-reviews')->prefix('admin')->group(function () {
         Route::get('/reviews', [ReviewController::class, 'adminIndex']);
         Route::patch('/reviews/{review}', [ReviewController::class, 'moderate']);
@@ -147,6 +157,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::patch('/projects/{project}', [ProjectController::class, 'update']);
     Route::delete('/projects/{project}', [ProjectController::class, 'destroy']);
     Route::get('/projects/{project}/status', [ProjectController::class, 'status'])->middleware('throttle:polling');
+    Route::get('/projects/{project}/source', [MediaStreamController::class, 'source'])->middleware('throttle:uploads');
 
     // Uploads: single request (small files) and chunked/resumable (web app)
     Route::post('/projects/{project}/upload', [VideoUploadController::class, 'upload'])->middleware('throttle:uploads');

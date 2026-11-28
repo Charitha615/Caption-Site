@@ -9,12 +9,15 @@ use App\Models\MediaFile;
 use App\Models\Project;
 use App\Models\Transcript;
 use App\Models\User;
+use App\Services\AI\AIProviderFactory;
 use App\Services\AI\CaptionLineBuilder;
 use App\Services\AI\FallbackTranscriber;
 use App\Services\AI\GeminiAIProvider;
 use App\Services\AI\GeminiCaptionRefiner;
 use App\Services\AI\GeminiKeyVerifier;
+use App\Services\AI\GeminiMixedTranscriber;
 use App\Services\AI\GeminiTranscribeProvider;
+use App\Services\AI\SpeechPartTranscriber;
 use App\Services\Video\Contracts\VideoServiceInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -369,5 +372,37 @@ class GeminiTranscribeTest extends TestCase
             && str_contains($r['contents'][0]['parts'][1]['text'], 'මට Door එක අරගන්න ඕන')
             && str_contains($r['contents'][0]['parts'][1]['text'], 'Toyota Aqua, Talk and Tune'));
         Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'gemini-3.8-flash'), 'no separate review needed');
+    }
+
+    public function test_flash_text_that_skips_words_or_stops_early_is_not_used(): void
+    {
+        $this->assertFalse(GeminiMixedTranscriber::plausible('one two three', 5, 10.0), 'only 60% of the heard words');
+        $this->assertTrue(GeminiMixedTranscriber::plausible('one two three four', 5, 10.0));
+
+        $speech = array_map(fn ($i) => ['start' => $i * 1.5, 'end' => $i * 1.5 + 0.6], range(0, 14));
+        $this->assertTrue(GeminiMixedTranscriber::stopsEarly([['start' => 0.0, 'end' => 17.1]], $speech), 'last 4.5 s of speech missing');
+        $this->assertFalse(GeminiMixedTranscriber::stopsEarly([['start' => 0.0, 'end' => 21.6]], $speech));
+        $this->assertFalse(GeminiMixedTranscriber::stopsEarly([['start' => 0.0, 'end' => 20.0]], $speech), 'one trailing word is not a cut-off');
+    }
+
+    public function test_a_part_keeps_every_heard_word_when_flash_stops_early(): void
+    {
+        config(['ai.gemini.mixed_models' => ['gemini-3.5-flash']]);
+        $names = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel', 'india', 'juliet', 'kilo', 'lima', 'mike', 'november', 'oscar'];
+        $this->fakeTranscribe(array_map(fn ($w, $i) => [$w, $i * 1.5, $i * 1.5 + 0.6], $names, array_keys($names)));
+        // Flash answers with the first 12 words only (enough words to pass the count, but cut off).
+        Http::fake(['gemini.test/v1beta/models/gemini-3.5-flash:generateContent' => Http::response(['candidates' => [['content' => ['parts' => [['text' => implode(' ', array_slice($names, 0, 12))]]]]]])]);
+
+        $owner = User::factory()->create();
+        $owner->forceFill(['gemini_api_key' => self::KEY, 'gemini_key_hint' => 'abcd', 'gemini_key_status' => 'valid'])->save();
+        $providers = app(AIProviderFactory::class);
+        $done = app(SpeechPartTranscriber::class)->transcribe(
+            $providers->forUser($owner), $providers->refinerForUser($owner), $providers->mixedTranscriberForUser($owner),
+            $owner, null, ['path' => $this->audio, 'duration' => 23.0], 'en', 1, review: false,
+        );
+
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), 'gemini-3.5-flash:generateContent'));
+        $this->assertFalse($done['mixed'], 'the cut-off Flash text was not used');
+        $this->assertSame($names, collect($done['lines'])->flatMap(fn ($l) => array_column($l['words'], 'word'))->all());
     }
 }

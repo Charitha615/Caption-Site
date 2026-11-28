@@ -45,6 +45,12 @@ return [
         'mixed_transcription' => (bool) env('GEMINI_MIXED_TRANSCRIPTION', true),
         'mixed_models' => array_values(array_filter(array_map('trim', explode(',', (string) env('GEMINI_MIXED_MODELS', 'gemini-3.5-flash,gemini-3.6-flash'))))),
         'mixed_timeout' => (int) env('GEMINI_MIXED_TIMEOUT', 60),
+        // Flash's text is used only when it has at least this share of the words the timing model
+        // heard, and doesn't stop more than this many seconds before the speech ends.
+        'mixed_min_words' => (float) env('GEMINI_MIXED_MIN_WORDS', 0.8),
+        'mixed_max_tail_gap' => (float) env('GEMINI_MIXED_MAX_TAIL_GAP', 3.0),
+        // Seconds per audio part for the optional Flash and listening-review steps together.
+        'part_extra_seconds' => (int) env('GEMINI_PART_EXTRA_SECONDS', 90),
         // Listening review: after each audio part is transcribed, the text model hears that part
         // and corrects its lines (misheard Sinhala, English words, missing words).
         'caption_review' => (bool) env('GEMINI_CAPTION_REVIEW', true),

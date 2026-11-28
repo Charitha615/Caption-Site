@@ -53,4 +53,29 @@ class MediaStreamTest extends TestCase
         $this->assertSame('local', $media->fresh()->disk);
         $this->assertSame("thumbnails/{$project->uuid}.jpg", $project->fresh()->thumbnail);
     }
+
+    public function test_owner_can_download_the_source_video_for_the_video_editor(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('media/s.mp4', 'source-bytes');
+        $owner = User::factory()->create();
+        $project = Project::factory()->create(['user_id' => $owner->id]);
+        MediaFile::create(['project_id' => $project->id, 'file_path' => 'media/s.mp4', 'file_name' => 's.mp4', 'original_name' => 'My clip.mp4', 'disk' => 'local', 'mime_type' => 'video/mp4', 'file_size' => 12]);
+
+        $response = $this->actingAs($owner)->get("/api/projects/{$project->uuid}/source");
+
+        $response->assertOk();
+        $this->assertSame('source-bytes', $response->streamedContent());
+        $this->assertStringContainsString('My clip.mp4', (string) $response->headers->get('Content-Disposition'));
+
+        $this->actingAs(User::factory()->create())->getJson("/api/projects/{$project->uuid}/source")->assertForbidden();
+    }
+
+    public function test_source_download_is_not_found_without_a_video(): void
+    {
+        $owner = User::factory()->create();
+        $project = Project::factory()->create(['user_id' => $owner->id]);
+
+        $this->actingAs($owner)->getJson("/api/projects/{$project->uuid}/source")->assertNotFound();
+    }
 }

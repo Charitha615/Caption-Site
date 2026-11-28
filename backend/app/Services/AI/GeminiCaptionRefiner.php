@@ -36,6 +36,17 @@ class GeminiCaptionRefiner implements CaptionRefinerInterface
         return $this->usedModel;
     }
 
+    /** microtime(true) by which requests must finish (cut timeouts, skip models), or null for no limit. */
+    private ?float $deadline = null;
+
+    /** Limits the following requests to finish by $deadline (null removes the limit). */
+    public function until(?float $deadline): static
+    {
+        $this->deadline = $deadline;
+
+        return $this;
+    }
+
     public function refine(array $lines, string $language, ?string $audioPath = null): array
     {
         $original = array_column($lines, 'text');
@@ -126,6 +137,15 @@ PROMPT;
     {
         $models = array_values(array_unique([$this->textModel, ...(array) config('ai.gemini.fallback_models', [])]));
         foreach ($models as $model) {
+            if ($this->deadline !== null) {
+                $left = (int) floor($this->deadline - microtime(true));
+                if ($left < 10) {
+                    AppLog::warning($failEvent, ['model' => $model, 'reason' => 'part time budget used']);
+
+                    return null; // out of time: the lines stay as transcribed
+                }
+                $timeout = min($timeout, $left);
+            }
             try {
                 $response = Http::acceptJson()
                     ->withHeaders(['x-goog-api-key' => $this->apiKey])

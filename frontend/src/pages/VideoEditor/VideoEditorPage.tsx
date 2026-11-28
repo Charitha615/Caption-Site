@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
-  AlertTriangle, AlignHorizontalJustifyStart, ArrowLeft, Check, CloudOff, FilePlus2, Loader2, AudioLines, Bot, Captions, Camera, Copy, Download, FolderOpen, Magnet, Maximize2, Pause, Play, Redo2, Scissors,
+  AlertTriangle, AlignHorizontalJustifyStart, Bug, ArrowLeft, Check, CloudOff, FilePlus2, Loader2, AudioLines, Bot, Captions, Camera, Copy, Download, FolderOpen, Magnet, Maximize2, Pause, Play, Redo2, Scissors,
   Shapes, SkipBack, Sparkles, Trash2, Type, Undo2, Unlink, UploadCloud, ZoomIn, ZoomOut, Eraser, RotateCcw, Cloud, ArrowLeftRight, Minimize2,
 } from 'lucide-react';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
@@ -28,6 +28,11 @@ import { PhoneNotice } from '../../features/videoEditor/components/PhoneNotice';
 import { drawFrame, frameSize } from '../../features/videoEditor/render';
 import { downloadBlob, fileBase, previewLookup } from '../../features/videoEditor/sources';
 import { useImportFiles } from '../../features/videoEditor/useImportFiles';
+import { CaptionStudioDialog, OPEN_CAPTION_STUDIO } from '../../features/videoEditor/components/CaptionStudioDialog';
+import { fetchCaptionProject, placeCaptionProject, type FromCaptionsProgress } from '../../features/videoEditor/fromCaptions';
+import { FROM_CAPTIONS_PARAM } from '../../features/handoff/captionHandoff';
+import { toAppError } from '../../services/errors';
+import { ReportIssueDialog } from '../../features/support/ReportIssueDialog';
 import '../../features/videoEditor/videoEditor.css';
 
 type Tab = 'media' | 'subtitles' | 'text' | 'audio' | 'ai' | 'elements' | 'filters';
@@ -289,6 +294,58 @@ function usePreviewFullscreen() {
   return { ref, active: native || filled, filled, toggle };
 }
 
+/**
+ * Opens a Caption Studio project (`?captions=<uuid>`, from the studio's "Edit video") once the editor
+ * is ready. A video already in the editor is replaced only after asking; the download happens before
+ * anything is cleared, so a failed download leaves the open video as it was.
+ */
+function useOpenFromCaptions(ready: boolean, startNew: () => Promise<void>) {
+  const [params, setParams] = useSearchParams();
+  const requested = params.get(FROM_CAPTIONS_PARAM);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [progress, setProgress] = useState<FromCaptionsProgress | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const addToast = useToastStore((st) => st.addToast);
+
+  const open = async (uuid: string) => {
+    setConfirming(null);
+    const controller = new AbortController();
+    abortRef.current = controller;
+    try {
+      const data = await fetchCaptionProject(uuid, setProgress, controller.signal);
+      await startNew();
+      await placeCaptionProject(data);
+      addToast({ type: 'success', message: data.lines.length ? `Opened “${data.name}” with ${data.lines.length} caption lines.` : `Opened “${data.name}”.` });
+    } catch (err) {
+      if (!controller.signal.aborted) addToast({ type: 'error', message: toAppError(err, 'Could not open the caption project.').message });
+    } finally {
+      abortRef.current = null;
+      setProgress(null);
+    }
+  };
+
+  useEffect(() => {
+    if (!ready || !requested) return;
+    setParams((p) => {
+      p.delete(FROM_CAPTIONS_PARAM);
+      return p;
+    }, { replace: true });
+    if (useVideoEditorStore.getState().clips.length > 0) setConfirming(requested);
+    else void open(requested);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, requested]);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  return {
+    confirming,
+    progress,
+    confirm: () => confirming && void open(confirming),
+    dismiss: () => setConfirming(null),
+    abort: () => abortRef.current?.abort(),
+  };
+}
+
 function togglePlay() {
   const s = useVideoEditorStore.getState();
   const end = totalDuration(s.clips);
@@ -303,6 +360,15 @@ function Editor() {
   useShortcuts();
   const { status: saveStatus, ready, startNew, openProject } = useEditorAutosave();
   const cloud = useCloudSync(ready && autosaveSupported());
+  const fromCaptions = useOpenFromCaptions(ready, startNew);
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const cloudProjectUuid = useVideoEditorStore((s) => s.projectUuid);
+  useEffect(() => {
+    const onOpen = () => setStudioOpen(true);
+    window.addEventListener(OPEN_CAPTION_STUDIO, onOpen);
+    return () => window.removeEventListener(OPEN_CAPTION_STUDIO, onOpen);
+  }, []);
   const [projectsOpen, setProjectsOpen] = useState(false);
   const fullscreen = usePreviewFullscreen();
   const addToast = useToastStore((st) => st.addToast);
@@ -402,11 +468,15 @@ function Editor() {
         <button type="button" className="ve-reset-btn" onClick={() => setConfirmNew(true)} title="Clear the timeline or start a new video">
           <RotateCcw size={15} aria-hidden="true" /> Reset
         </button>
+        <button type="button" className="ve-icon-btn" onClick={() => setReportOpen(true)} aria-label="Report a problem" title="Report a problem"><Bug size={16} /></button>
         <button type="button" className="ve-icon-btn" onClick={undo} disabled={!canUndo} aria-label="Undo" title="Undo (Ctrl+Z)"><Undo2 size={16} /></button>
         <button type="button" className="ve-icon-btn" onClick={redo} disabled={!canRedo} aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><Redo2 size={16} /></button>
         <select className="ve-select" value={aspect} onChange={(e) => setAspect(e.target.value as AspectRatio)} aria-label="Aspect ratio">
           {ASPECTS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
         </select>
+        <button type="button" className="ve-reset-btn ve-studio-btn" onClick={() => setStudioOpen(true)} disabled={total === 0} title="Send this video to Caption Studio for animated, styled captions">
+          <Captions size={15} aria-hidden="true" /> Caption Studio
+        </button>
         <button type="button" className="ve-icon-btn" onClick={saveFrame} disabled={total === 0} aria-label="Save this frame as an image" title="Save frame as PNG"><Camera size={16} /></button>
         <button type="button" className="ve-export" onClick={() => setExporting(true)} disabled={total === 0}>
           <Download size={16} aria-hidden="true" /> Export
@@ -488,6 +558,26 @@ function Editor() {
 
       <Timeline />
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
+      {studioOpen && <CaptionStudioDialog onClose={() => setStudioOpen(false)} />}
+      <ReportIssueDialog isOpen={reportOpen} onClose={() => setReportOpen(false)} source="video-editor" projectUuid={cloudProjectUuid} />
+      {fromCaptions.progress && (
+        <div className="ve-restoring" role="status">
+          <Loader2 size={22} className="ve-spin" aria-hidden="true" />
+          {fromCaptions.progress.phase === 'loading'
+            ? 'Opening your caption project…'
+            : `Bringing in the video${fromCaptions.progress.fraction !== null ? ` · ${Math.round(fromCaptions.progress.fraction * 100)}%` : '…'}`}
+          <button type="button" className="ve-secondary-btn" onClick={fromCaptions.abort}>Cancel</button>
+        </div>
+      )}
+      <Modal isOpen={fromCaptions.confirming !== null} onClose={fromCaptions.dismiss} title="Open the caption project here?" size="sm">
+        <div className="ve-reset-options">
+          <p className="ve-panel-hint">The editor holds one video at a time. Opening this caption project replaces the video open now. Export it or download its project file first if you want to keep it.</p>
+          <div className="ve-modal-actions">
+            <button type="button" className="ve-secondary-btn" onClick={fromCaptions.dismiss}>Keep the open video</button>
+            <button type="button" className="ve-export" onClick={fromCaptions.confirm}>Replace and open</button>
+          </div>
+        </div>
+      </Modal>
       {projectsOpen && (
         <ProjectsDialog
           cloud={cloud.status}

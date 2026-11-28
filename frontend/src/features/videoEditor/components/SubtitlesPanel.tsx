@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Captions, Download, Languages, Loader2, Wand2, X } from 'lucide-react';
+import { ArrowRight, Captions, Download, Languages, Loader2, RotateCcw, Sparkles, Wand2, X } from 'lucide-react';
 import { useToastStore } from '../../../stores/toastStore';
 import { aiErrorMessage, aiService, type SpeechLanguage, type TextLanguage } from '../ai/aiService';
-import { generateSubtitles, toSrt, type SubtitleProgress } from '../ai/subtitles';
+import { generateSubtitles, toSrt, type MissingRange, type SubtitleProgress } from '../ai/subtitles';
 import { clipEnd, fontCss, formatTime, type TextStyle } from '../model';
 import { downloadBlob, fileBase } from '../sources';
 import { usePlan } from '../../../hooks/usePlan';
-import { SUBTITLE_STYLE, useVideoEditorStore } from '../store';
+import { SUBTITLE_STYLE, useVideoEditorStore, type SubtitleLine } from '../store';
 import { loadSubjectSegmenter } from '../../../utils/subjectMask';
+import { OPEN_CAPTION_STUDIO } from './CaptionStudioDialog';
 
 const SPEECH_LANGUAGES: { value: SpeechLanguage; label: string }[] = [
   { value: 'si', label: 'Sinhala (සිංහල)' },
@@ -47,33 +48,63 @@ function useToastError() {
   return async (err: unknown) => addToast({ type: 'error', message: await aiErrorMessage(err) });
 }
 
+/** "0:35–1:08, 2:10–2:41" */
+const rangesLabel = (ranges: MissingRange[]) => ranges.map((r) => `${formatTime(r.start, false)}–${formatTime(r.end, false)}`).join(', ');
+
+/** A subtitles track's lines back as timeline lines (word timings included). */
+function trackLines(trackId: string): SubtitleLine[] {
+  return useVideoEditorStore.getState().clips
+    .filter((c) => c.trackId === trackId && c.text?.trim())
+    .map((c) => ({
+      start: c.start,
+      end: clipEnd(c),
+      text: c.text!,
+      words: c.words?.map((w) => ({ word: w.text, start: c.start + w.t, end: c.start + w.e })),
+    }));
+}
+
 function AutoSubtitles({ replaceTrackId }: { replaceTrackId?: string }) {
   const hasClips = useVideoEditorStore((s) => s.clips.some((c) => c.kind === 'video' || c.kind === 'audio'));
+  const tracks = useVideoEditorStore((s) => s.tracks);
   const addToast = useToastStore((s) => s.addToast);
   const [language, setLanguage] = useState<SpeechLanguage>('si');
   const [progress, setProgress] = useState<SubtitleProgress | null>(null);
+  /** Stretches left without subtitles by the last run (its parts failed), on the track it made. */
+  const [missing, setMissing] = useState<{ trackId: string; ranges: MissingRange[] } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  const run = async () => {
+  /** Whole timeline, or (`fill`) only the missing stretches, merged into their track. */
+  const run = async (fill?: { trackId: string; ranges: MissingRange[] }) => {
     const s = useVideoEditorStore.getState();
     s.setPlaying(false);
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const { lines, error } = await generateSubtitles(s, language, setProgress, controller.signal);
+      const { lines, missing: gaps, error } = await generateSubtitles(s, language, setProgress, controller.signal, fill?.ranges);
       if (controller.signal.aborted) return;
-      if (lines.length > 0) {
-        useVideoEditorStore.getState().setSubtitles(lines, { replaceTrackId });
+      let trackId = fill?.trackId ?? replaceTrackId;
+      if (fill) {
+        if (lines.length > 0) {
+          const style = useVideoEditorStore.getState().clips.find((c) => c.trackId === fill.trackId)?.style;
+          trackId = useVideoEditorStore.getState().setSubtitles([...trackLines(fill.trackId), ...lines], { replaceTrackId: fill.trackId, style });
+        }
+      } else if (lines.length > 0) {
+        trackId = useVideoEditorStore.getState().setSubtitles(lines, { replaceTrackId });
       }
-      if (error) {
-        const message = await aiErrorMessage(error);
-        addToast({ type: lines.length ? 'warning' : 'error', message: lines.length ? `Subtitles stopped early: ${message} The lines made so far were added.` : message });
+      setMissing(gaps.length && trackId ? { trackId, ranges: gaps } : null);
+
+      if (gaps.length) {
+        const why = error ? ` (${await aiErrorMessage(error)})` : '';
+        addToast({
+          type: lines.length ? 'warning' : 'error',
+          message: `No subtitles yet for ${rangesLabel(gaps)}${why}. ${lines.length ? 'Everything else was added. ' : ''}Use “Caption the missing parts” to try those again.`,
+        });
       } else if (lines.length === 0) {
-        addToast({ type: 'info', message: 'No speech was found on the timeline.' });
+        addToast({ type: 'info', message: fill ? 'No speech was found in the missing parts.' : 'No speech was found on the timeline.' });
       } else {
-        addToast({ type: 'success', message: `${lines.length} subtitle lines added.` });
+        addToast({ type: 'success', message: fill ? `${lines.length} lines added. The subtitles are complete.` : `${lines.length} subtitle lines added.` });
       }
     } catch (err) {
       if (!controller.signal.aborted) addToast({ type: 'error', message: await aiErrorMessage(err) });
@@ -84,6 +115,7 @@ function AutoSubtitles({ replaceTrackId }: { replaceTrackId?: string }) {
   };
 
   const busy = progress !== null;
+  const gaps = missing && tracks.some((t) => t.id === missing.trackId) ? missing : null;
   return (
     <div className="ve-recorder">
       <label className="ve-field">
@@ -103,9 +135,19 @@ function AutoSubtitles({ replaceTrackId }: { replaceTrackId?: string }) {
           <button type="button" className="ve-secondary-btn" onClick={() => abortRef.current?.abort()}><X size={14} aria-hidden="true" /> Cancel</button>
         </>
       ) : (
-        <button type="button" className="ve-export" onClick={() => void run()} disabled={!hasClips}>
-          <Captions size={16} aria-hidden="true" /> {replaceTrackId ? 'Generate again' : 'Generate subtitles'}
-        </button>
+        <>
+          {gaps && (
+            <div className="ve-sub-missing" role="status">
+              <p className="ve-panel-hint"><strong>Missing subtitles:</strong> {rangesLabel(gaps.ranges)}</p>
+              <button type="button" className="ve-export" onClick={() => void run(gaps)}>
+                <RotateCcw size={16} aria-hidden="true" /> Caption the missing parts
+              </button>
+            </div>
+          )}
+          <button type="button" className={gaps ? 've-secondary-btn' : 've-export'} onClick={() => void run()} disabled={!hasClips}>
+            <Captions size={16} aria-hidden="true" /> {replaceTrackId ? 'Generate again' : 'Generate subtitles'}
+          </button>
+        </>
       )}
       <p className="ve-panel-hint">
         {hasClips
@@ -314,6 +356,14 @@ export function SubtitlesPanel() {
 
       <h2 className="ve-panel-title">Singlish to Sinhala</h2>
       <SinglishConverter />
+
+      <div className="ve-studio-card">
+        <strong><Sparkles size={14} aria-hidden="true" /> Need more caption styles?</strong>
+        <p className="ve-panel-hint">Finished editing? Send this video to Caption Studio for word-by-word animations, templates and per-line styling.</p>
+        <button type="button" className="ve-secondary-btn" disabled={!clips.some((c) => c.kind === 'video' || c.kind === 'audio')} onClick={() => window.dispatchEvent(new Event(OPEN_CAPTION_STUDIO))}>
+          Open in Caption Studio <ArrowRight size={14} aria-hidden="true" />
+        </button>
+      </div>
     </div>
   );
 }

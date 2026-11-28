@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AxiosError } from 'axios';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -147,6 +148,69 @@ describe('Subtitle generation', () => {
     expect((error as Error).message).toBe('busy');
     vi.doUnmock('../features/videoEditor/ai/timelineAudio');
     vi.doUnmock('../features/videoEditor/ai/aiService');
+  });
+});
+
+describe('Subtitle generation on long videos', () => {
+  const setup = async (transcribePart: (wav: Blob, lang: string, part: number) => Promise<unknown>) => {
+    vi.resetModules();
+    vi.doMock('../features/videoEditor/ai/timelineAudio', async (orig) => ({
+      ...(await orig<typeof import('../features/videoEditor/ai/timelineAudio')>()),
+      mixTimeline: async () => new Float32Array(16_000 * 90),
+      splitAtPauses: () => [0, 30, 60].map((offset) => ({ offset, samples: new Float32Array(16_000 * 30) })),
+    }));
+    vi.doMock('../features/videoEditor/ai/aiService', async (orig) => ({
+      ...(await orig<typeof import('../features/videoEditor/ai/aiService')>()),
+      aiService: { transcribePart },
+    }));
+    return (await import('../features/videoEditor/ai/subtitles')).generateSubtitles;
+  };
+  const line = (part: number) => [{ start: 1, end: 2, text: `part ${part}`, language: 'si', words: [] }];
+  const busy = () => new AxiosError('busy', 'ERR_BAD_RESPONSE', undefined, undefined, { status: 503 } as never);
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.doUnmock('../features/videoEditor/ai/timelineAudio');
+    vi.doUnmock('../features/videoEditor/ai/aiService');
+  });
+
+  it('tries a busy part again instead of losing it', async () => {
+    vi.useFakeTimers();
+    let failures = 0;
+    const generate = await setup(async (_w, _l, part) => {
+      if (part === 2 && failures++ < 2) throw busy();
+      return line(part);
+    });
+    const job = generate({ clips: [], tracks: [], media: [] }, 'si', () => undefined, new AbortController().signal);
+    await vi.runAllTimersAsync();
+    const { lines, missing, error } = await job;
+    expect(lines.map((l) => l.text)).toEqual(['part 1', 'part 2', 'part 3']);
+    expect(missing).toEqual([]);
+    expect(error).toBeUndefined();
+  });
+
+  it('keeps every part after one that keeps failing, and says which stretch is missing', async () => {
+    vi.useFakeTimers();
+    const generate = await setup(async (_w, _l, part) => {
+      if (part === 2) throw busy();
+      return line(part);
+    });
+    const job = generate({ clips: [], tracks: [], media: [] }, 'si', () => undefined, new AbortController().signal);
+    await vi.runAllTimersAsync();
+    const { lines, missing } = await job;
+    expect(lines.map((l) => [l.start, l.text])).toEqual([[1, 'part 1'], [61, 'part 3']]);
+    expect(missing).toEqual([{ start: 30, end: 60 }]);
+  });
+
+  it('captions only the missing stretches when asked', async () => {
+    const parts: number[] = [];
+    const generate = await setup(async (_w, _l, part) => {
+      parts.push(part);
+      return line(part);
+    });
+    const { lines } = await generate({ clips: [], tracks: [], media: [] }, 'si', () => undefined, new AbortController().signal, [{ start: 30, end: 60 }]);
+    expect(parts).toEqual([1]);
+    expect(lines.map((l) => l.start)).toEqual([31]);
   });
 });
 

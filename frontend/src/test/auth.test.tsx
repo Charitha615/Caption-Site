@@ -18,7 +18,8 @@ vi.mock('../services/authService', () => ({ authService: auth }));
 
 import { LoginPage } from '../pages/Login/LoginPage';
 import { RegisterPage } from '../pages/Register/RegisterPage';
-import { useAuthStore } from '../stores/authStore';
+import { syncWithOtherTabs, useAuthStore } from '../stores/authStore';
+import { useUsageStore } from '../stores/usageStore';
 import { STORAGE_KEYS } from '../config/constants';
 import { safeNextPath } from '../utils/navigation';
 
@@ -159,5 +160,40 @@ describe('authentication', () => {
     renderAt('/login', <LoginPage />);
     await userEvent.click(screen.getByRole('button', { name: /continue with google/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/not set up yet/);
+  });
+});
+
+describe('signing in on another tab', () => {
+  const admin = { id: 1, uuid: 'a', name: 'Admin', email: 'admin@example.com', role: 'admin' };
+  const member = { id: 2, uuid: 'm', name: 'Member', email: 'member@example.com', role: 'user' };
+
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, 'admin-token');
+    useAuthStore.setState({ user: admin as never, token: 'admin-token', isAuthenticated: true });
+    useUsageStore.setState({ usage: { plan: { key: 'pro' } } as never, loadedAt: 1 });
+  });
+
+  it('shows the account the requests now use, never the old admin menu', async () => {
+    auth.getMe.mockResolvedValue(member);
+    // The other tab signs in as a member: the shared token changes.
+    localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, 'member-token');
+    syncWithOtherTabs(STORAGE_KEYS.AUTH_TOKEN);
+
+    expect(useAuthStore.getState().user).toBeNull();
+    expect(useAuthStore.getState().token).toBe('member-token');
+    expect(useUsageStore.getState().usage).toBeNull();
+    await vi.waitFor(() => expect(useAuthStore.getState().user?.role).toBe('user'));
+  });
+
+  it('signs this tab out when the other tab signs out, and keeps it when nothing changed', () => {
+    syncWithOtherTabs(STORAGE_KEYS.AUTH_TOKEN);
+    expect(useAuthStore.getState().user?.role).toBe('admin');
+
+    localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
+    syncWithOtherTabs(STORAGE_KEYS.AUTH_TOKEN);
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    expect(useAuthStore.getState().user).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
+use App\Rules\NotDisposableEmail;
 use App\Support\AppLog;
 use App\Support\PhoneNumber;
 use App\Traits\ApiResponseTrait;
@@ -24,7 +25,7 @@ class AccountController extends Controller
         $user = $request->user();
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
-            'email' => ['sometimes', 'required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'email' => ['sometimes', 'required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id), new NotDisposableEmail],
             'whatsapp_number' => ['sometimes', ...PhoneNumber::rules()],
             'whatsapp_opt_in' => ['sometimes', 'boolean'],
             'email_updates' => ['sometimes', 'boolean'],

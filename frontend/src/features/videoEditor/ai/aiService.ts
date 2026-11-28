@@ -76,7 +76,8 @@ export const aiService = {
     form.append('lead_in', String(leadIn));
     const res = await apiClient.post<ApiResponse<{ lines: TranscribedLine[] }>>('/video-editor/ai/transcribe', form, {
       headers: { 'Content-Type': 'multipart/form-data' },
-      timeout: AI_TIMEOUT,
+      // Transcription plus the server's optional Flash / review steps (they have their own budget).
+      timeout: 330_000,
       silent: true,
       signal,
     });

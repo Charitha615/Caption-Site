@@ -653,3 +653,14 @@ button.ve-cloud { border: 0; background: none; font: inherit; cursor: pointer; }
   padding: 8px 14px; border-radius: 999px; background: rgba(20, 22, 28, 0.85); border: 1px solid rgba(255, 255, 255, 0.12);
   color: #e5e7eb; backdrop-filter: blur(6px);
 }
+
+/* Caption Studio hand-off */
+.ve-studio-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 0.84rem; }
+.ve-studio-list li { display: flex; align-items: center; gap: 8px; }
+.ve-studio-list svg { flex: none; color: #4ade80; }
+.ve-studio-card { display: grid; gap: 8px; padding: 12px; border: 1px solid rgba(249, 115, 22, 0.35); border-radius: 12px; background: rgba(249, 115, 22, 0.08); }
+.ve-studio-card strong { font-size: 0.88rem; }
+.ve-studio-card p { margin: 0; }
+.ve-studio-btn { display: inline-flex; align-items: center; gap: 6px; }
+.ve-sub-missing { display: grid; gap: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(250, 204, 21, 0.4); background: rgba(250, 204, 21, 0.08); }
+.ve-sub-missing p { margin: 0; }

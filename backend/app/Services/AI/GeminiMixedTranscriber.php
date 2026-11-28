@@ -62,9 +62,10 @@ class GeminiMixedTranscriber
     }
 
     /**
-     * @return string|null the transcript ('' = no speech), or null when every model failed
+     * @param  float|null  $deadline  microtime(true) by which to give up (each request's timeout is cut to fit)
+     * @return string|null the transcript ('' = no speech), or null when every model failed or time ran out
      */
-    public function transcribe(string $audioPath, string $language, string $vocabulary = ''): ?string
+    public function transcribe(string $audioPath, string $language, string $vocabulary = '', ?float $deadline = null): ?string
     {
         $size = is_file($audioPath) ? (int) filesize($audioPath) : 0;
         if ($size === 0 || $size > (int) config('ai.gemini.review_max_bytes', 8 * 1024 * 1024)) {
@@ -76,10 +77,20 @@ class GeminiMixedTranscriber
         ];
 
         foreach ($this->models() as $model) {
+            $timeout = (int) config('ai.gemini.mixed_timeout', 60);
+            if ($deadline !== null) {
+                $left = (int) floor($deadline - microtime(true));
+                if ($left < 10) {
+                    AppLog::warning('ai.mixed_transcribe_skipped', ['model' => $model, 'reason' => 'part time budget used']);
+
+                    return null;
+                }
+                $timeout = min($timeout, $left);
+            }
             try {
                 $response = Http::acceptJson()
                     ->withHeaders(['x-goog-api-key' => $this->apiKey])
-                    ->timeout((int) config('ai.gemini.mixed_timeout', 60))
+                    ->timeout($timeout)
                     ->retry(3, fn (int $attempt) => 1000 * (2 ** $attempt), fn ($e) => $e instanceof RequestException && in_array($e->response->status(), [429, 500, 502, 503, 504], true), throw: false)
                     ->post("{$this->baseUrl}/models/{$model}:generateContent", [
                         'contents' => [['role' => 'user', 'parts' => $parts]],
@@ -119,14 +130,34 @@ class GeminiMixedTranscriber
     }
 
     /**
-     * Sanity check against what the timing model heard: far fewer words means speech was
-     * dropped; more words than anyone can say in the clip means hallucination. More words
-     * than the timing model heard is fine (it often skips words — those are recovered).
+     * Sanity check against what the timing model heard: fewer words means Flash skipped speech
+     * (only Flash's words become captions, so skipped speech would be lost); more words than
+     * anyone can say in the clip means hallucination. More words than the timing model heard is
+     * fine (it often skips words — those are recovered).
      */
     public static function plausible(string $text, int $heardWords, float $seconds): bool
     {
         $words = count(preg_split('/\s+/u', trim($text), -1, PREG_SPLIT_NO_EMPTY) ?: []);
+        $minimum = (float) config('ai.gemini.mixed_min_words', 0.8);
 
-        return $words >= $heardWords * 0.5 && $words <= max($heardWords * 2.5 + 8, $seconds * 4.5);
+        return $words >= $heardWords * $minimum && $words <= max($heardWords * 2.5 + 8, $seconds * 4.5);
+    }
+
+    /**
+     * Flash stopped before the speech did: heard speech continues well past the last line made
+     * from Flash's text (a cut-off answer). Those words would be missing from the captions.
+     *
+     * @param  list<array{start: float, end: float}>  $lines  aligned Flash lines
+     * @param  list<array{start: float, end: float}>  $speech  words the timing model heard
+     */
+    public static function stopsEarly(array $lines, array $speech): bool
+    {
+        if ($speech === []) {
+            return false;
+        }
+        $linesEnd = $lines === [] ? 0.0 : max(array_column($lines, 'end'));
+        $after = array_filter($speech, fn ($w) => (float) $w['start'] >= $linesEnd + 0.2);
+
+        return count($after) >= 3 && (float) max(array_column($speech, 'end')) - $linesEnd > (float) config('ai.gemini.mixed_max_tail_gap', 3.0);
     }
 }

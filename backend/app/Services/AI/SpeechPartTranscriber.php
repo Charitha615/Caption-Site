@@ -59,14 +59,28 @@ class SpeechPartTranscriber
         $result = $ai->transcribe($part['path'], $language, ['duration' => $part['duration']]);
         $this->usage->record($user, UsageRecord::ACTION_AI_REQUEST, 1, 'requests', $project, ['provider' => $ai->name(), 'part' => $partNumber] + (isset($part['offset']) ? ['offset' => $part['offset']] : []) + $result['usage']);
 
+        // Flash and the listening review only improve the text; they share a time budget so one
+        // slow or busy model can't hold up (or time out) the whole part. When it runs out, the
+        // complete transcription is used as it is.
+        $deadline = microtime(true) + (int) config('ai.gemini.part_extra_seconds', 90);
+
         $segments = array_map(fn ($seg) => $seg + ['transcribed_text' => $seg['text']], $result['segments']);
         [$segments, $repaired] = $this->repair->repairSegments($segments);
         $stats['repaired'] += $repaired;
 
-        $flashLines = $mixed ? $this->mixedLines($mixed, $part, $segments, $result['language'], $user, $project, $vocabulary, $partNumber, $stats) : null;
+        $flashLines = $mixed ? $this->mixedLines($mixed, $part, $segments, $result['language'], $user, $project, $vocabulary, $partNumber, $stats, $deadline) : null;
 
         if ($flashLines === null && $segments !== [] && $review) {
-            $reviewed = $refiner->refine($segments, $result['language'], $listen ? $part['path'] : null);
+            if ($refiner instanceof GeminiCaptionRefiner) {
+                $refiner->until($deadline);
+            }
+            try {
+                $reviewed = $refiner->refine($segments, $result['language'], $listen ? $part['path'] : null);
+            } finally {
+                if ($refiner instanceof GeminiCaptionRefiner) {
+                    $refiner->until(null);
+                }
+            }
             if ($refiner->model()) {
                 $this->usage->record($user, UsageRecord::ACTION_AI_REQUEST, 1, 'requests', $project, ['provider' => $listen ? 'gemini-review' : 'gemini-cleanup', 'model' => $refiner->model(), 'part' => $partNumber]);
             }
@@ -114,7 +128,7 @@ class SpeechPartTranscriber
      *
      * @return list<array<string, mixed>>|null caption lines, part-relative times
      */
-    private function mixedLines(GeminiMixedTranscriber $mixed, array $part, array $segments, string $language, User $user, ?Project $project, string $vocabulary, int $partNumber, array &$stats): ?array
+    private function mixedLines(GeminiMixedTranscriber $mixed, array $part, array $segments, string $language, User $user, ?Project $project, string $vocabulary, int $partNumber, array &$stats, ?float $deadline = null): ?array
     {
         $speech = collect($segments)
             ->flatMap(fn ($seg) => $seg['words'] ?? [])
@@ -123,7 +137,7 @@ class SpeechPartTranscriber
             ->sortBy('start')->values()->all();
 
         $this->usage->ensureCanRequestAI($user);
-        $text = $mixed->transcribe($part['path'], $language, $vocabulary);
+        $text = $mixed->transcribe($part['path'], $language, $vocabulary, $deadline);
         if ($mixed->model()) {
             $this->usage->record($user, UsageRecord::ACTION_AI_REQUEST, 1, 'requests', $project, ['provider' => 'gemini-mixed', 'model' => $mixed->model(), 'part' => $partNumber]);
         }
@@ -144,6 +158,12 @@ class SpeechPartTranscriber
 
         $text = $this->english->apply($this->repair->repair($text));
         $aligned = $this->aligner->align($text, $speech, (float) $part['duration'], $language);
+        if (GeminiMixedTranscriber::stopsEarly($aligned['segments'], $speech)) {
+            $stats['mixed_rejected']++;
+            AppLog::warning('pipeline.mixed_rejected', ['project' => $project?->uuid, 'part' => $partNumber, 'reason' => 'stopped early', 'heard_words' => count($speech)]);
+
+            return null;
+        }
         $stats['mixed']++;
 
         return array_map(fn ($seg) => [

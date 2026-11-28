@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\MediaFile;
 use App\Models\Project;
 use App\Services\Media\MediaStorage;
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,6 +22,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class MediaStreamController extends Controller
 {
+    use AuthorizesRequests;
+
     public function __construct(protected MediaStorage $storage) {}
 
     public function stream(MediaFile $media): Response
@@ -36,6 +39,24 @@ class MediaStreamController extends Controller
         $disk = $project->primaryMediaFile?->disk ?? $this->storage->diskName();
 
         return $this->serve($disk, $key, 'image/jpeg');
+    }
+
+    /**
+     * The project's source video as a file download, for opening it in the video editor.
+     * Sent through the API (works with object storage too, without bucket CORS rules).
+     */
+    public function source(Project $project): Response
+    {
+        $this->authorize('view', $project);
+
+        $media = $project->primaryMediaFile;
+        abort_unless($media && $this->storage->disk($media->disk)->exists($media->file_path), 404, 'This project has no video to open.');
+
+        return $this->storage->disk($media->disk)->download($media->file_path, $media->original_name ?: $media->file_name, [
+            'Content-Type' => $media->mime_type ?: 'video/mp4',
+            'Cache-Control' => 'no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     private function serve(string $disk, string $path, string $mime): BinaryFileResponse|RedirectResponse

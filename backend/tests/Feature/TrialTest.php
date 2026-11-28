@@ -28,6 +28,8 @@ class TrialTest extends TestCase
         $user->refresh();
         $this->assertSame('pro', $user->planKey());
         $this->assertTrue($user->plan_expires_at->equalTo(Carbon::parse('2026-12-08 10:00:00')));
+        $this->assertSame('user', $user->role, 'a trial never gives admin rights');
+        $this->withHeaders($headers)->getJson('/api/me')->assertJsonPath('data.user.role', 'user');
         $this->assertSame('plan', $user->notifications()->first()->data['kind']);
 
         $this->app['auth']->forgetGuards();

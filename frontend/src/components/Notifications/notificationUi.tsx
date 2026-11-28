@@ -1,6 +1,6 @@
 import React from 'react';
 import type { NavigateFunction } from 'react-router-dom';
-import { AlertTriangle, BadgeCheck, Bell, Crown, Film, Gift, Lightbulb, Megaphone, PartyPopper, Sparkles, XCircle } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, Bell, CheckCircle2, Crown, Film, Gift, Lightbulb, Megaphone, PartyPopper, Sparkles, XCircle } from 'lucide-react';
 import type { AppNotification } from '../../services/notificationService';
 
 const ICONS: Record<string, { icon: React.ReactNode; tone: string }> = {
@@ -10,6 +10,7 @@ const ICONS: Record<string, { icon: React.ReactNode; tone: string }> = {
   plan: { icon: <Crown size={16} />, tone: 'is-brand' },
   render: { icon: <Film size={16} />, tone: 'is-good' },
   render_failed: { icon: <AlertTriangle size={16} />, tone: 'is-bad' },
+  issue_resolved: { icon: <CheckCircle2 size={16} />, tone: 'is-good' },
   // Admin messages, by category.
   announcement: { icon: <Megaphone size={16} />, tone: 'is-accent' },
   update: { icon: <Sparkles size={16} />, tone: 'is-brand' },

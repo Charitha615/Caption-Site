@@ -6,7 +6,7 @@ import { Kbd } from './controls';
 export function ShortcutsDialog() {
   const open = useUIStore((s) => s.isShortcutsOpen);
   return (
-    <Modal isOpen={open} onClose={() => useUIStore.getState().setShortcutsOpen(false)} title="Keyboard shortcuts" size="lg">
+    <Modal isOpen={open} onClose={() => useUIStore.getState().setShortcutsOpen(false)} title="Keyboard shortcuts" size="lg" className="ed-dialog">
       <div className="ed-shortcuts">
         {SHORTCUT_GROUPS.map((g) => (
           <section key={g.title}>

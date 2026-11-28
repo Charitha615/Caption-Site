@@ -48,6 +48,8 @@ const AdminPaymentsPage = named(() => import('./pages/Admin/AdminPaymentsPage'),
 const AdminSignupsPage = named(() => import('./pages/Admin/AdminSignupsPage'), 'AdminSignupsPage');
 const AdminUsersPage = named(() => import('./pages/Admin/AdminUsersPage'), 'AdminUsersPage');
 const AdminNotificationsPage = named(() => import('./pages/Admin/AdminNotificationsPage'), 'AdminNotificationsPage');
+const AdminIssuesPage = named(() => import('./pages/Admin/AdminIssuesPage'), 'AdminIssuesPage');
+const SupportPage = named(() => import('./pages/Support/SupportPage'), 'SupportPage');
 const NotificationsPage = named(() => import('./pages/Notifications/NotificationsPage'), 'NotificationsPage');
 const BillingPage = named(() => import('./pages/Billing/BillingPage'), 'BillingPage');
 const NotFoundPage = named(() => import('./pages/NotFound/NotFoundPage'), 'NotFoundPage');
@@ -112,6 +114,8 @@ const RoutedApp: React.FC = () => {
               <Route path="/admin/users" element={<AdminUsersPage />} />
               <Route path="/admin/notifications" element={<AdminNotificationsPage />} />
               <Route path="/notifications" element={<NotificationsPage />} />
+              <Route path="/support" element={<SupportPage />} />
+              <Route path="/admin/issues" element={<AdminIssuesPage />} />
               <Route path="/billing" element={<BillingPage />} />
             </Route>
             {/* Full-screen multi-track video editor */}

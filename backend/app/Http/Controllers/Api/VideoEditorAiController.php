@@ -50,6 +50,9 @@ class VideoEditorAiController extends Controller
         ]);
         $user = $request->user();
         $leadIn = (float) ($validated['lead_in'] ?? 0);
+        // Transcription plus the optional Flash/review steps (their own budget) can outlast PHP's
+        // default limit; a fatal timeout here used to lose the whole part.
+        set_time_limit(max(60, (int) config('ai.gemini.timeout', 120) + (int) config('ai.gemini.part_extra_seconds', 90) + 60));
 
         $path = sys_get_temp_dir().'/editor-part-'.Str::uuid().'.wav';
         $request->file('audio')->move(dirname($path), basename($path));

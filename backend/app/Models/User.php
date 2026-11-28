@@ -250,6 +250,11 @@ class User extends Authenticatable
         return $this->hasOne(Review::class);
     }
 
+    public function issueReports(): HasMany
+    {
+        return $this->hasMany(IssueReport::class);
+    }
+
     public function isAdmin(): bool
     {
         return $this->role === 'admin';

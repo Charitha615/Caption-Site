@@ -18,6 +18,8 @@ import {
   Users,
   Megaphone,
   TrendingUp,
+  Bug,
+  LifeBuoy,
 } from 'lucide-react';
 import { useBrand } from '../../hooks/useBrand';
 import { formatDate } from '../../utils/formatters';
@@ -89,6 +91,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
           <User size={18} aria-hidden="true" />
           <span>Account &amp; usage</span>
         </NavLink>
+        <NavLink to="/support" className={linkClass}>
+          <LifeBuoy size={18} aria-hidden="true" />
+          <span>My reports</span>
+        </NavLink>
         <NavLink to="/billing" className={linkClass} data-tour="upgrade">
           <Crown size={18} aria-hidden="true" />
           <span>{isPro ? `${usage?.plan.label ?? 'Pro'} plan` : 'Upgrade to Pro'}</span>
@@ -111,6 +117,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
             <NavLink to="/admin/notifications" className={linkClass}>
               <Megaphone size={18} aria-hidden="true" />
               <span>Send notifications</span>
+            </NavLink>
+            <NavLink to="/admin/issues" className={linkClass}>
+              <Bug size={18} aria-hidden="true" />
+              <span>Problem reports</span>
             </NavLink>
             <NavLink to="/admin/users" className={linkClass}>
               <Users size={18} aria-hidden="true" />

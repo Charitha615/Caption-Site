@@ -39,7 +39,7 @@
 .notif-page .notif-list { max-height: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .notif-page .notif-row { display: flex; align-items: flex-start; gap: 4px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-surface); }
 .notif-page .notif-item { flex: 1; }
-.notif-page .notif-body { -webkit-line-clamp: unset; display: block; }
+.notif-page .notif-body { -webkit-line-clamp: unset; display: block; white-space: pre-line; }
 .notif-remove { flex: none; margin: 8px; width: 30px; height: 30px; border-radius: 8px; border: 0; background: none; color: var(--text-muted); cursor: pointer; display: grid; place-items: center; }
 .notif-remove:hover { background: var(--bg-muted); color: #dc2626; }
 .notif-icon.is-offer { background: color-mix(in srgb, #ec4899 15%, transparent); color: #db2777; }

@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { UploadCloud, FileVideo, Sparkles, X, AlertCircle, ArrowRight, RefreshCw, Sliders, WifiOff, Languages, FileText, Upload } from 'lucide-react';
+import { UploadCloud, FileVideo, Clapperboard, Sparkles, X, AlertCircle, ArrowRight, RefreshCw, Sliders, WifiOff, Languages, FileText, Upload } from 'lucide-react';
 import { useProjectStore } from '../../stores/projectStore';
 import { useToastStore } from '../../stores/toastStore';
 import { useUsageStore } from '../../stores/usageStore';
@@ -27,6 +27,7 @@ import type { Project } from '../../types/project';
 import { formatDuration, formatFileSize } from '../../utils/formatters';
 import { validateVideoFile } from '../../utils/video';
 import { scriptFromInput } from '../../features/editor/utils/importCaptions';
+import { clearCaptionHandoff, peekCaptionHandoff } from '../../features/handoff/captionHandoff';
 import './CreateProjectPage.css';
 
 type Stage = 'setup' | 'uploading' | 'upload-error' | 'processing' | 'ready' | 'failed';
@@ -64,6 +65,8 @@ export const CreateProjectPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [game, setGame] = useState<GameId | null>(null);
+  /** A video sent from the video editor ("Caption Studio"), filled in for one click. */
+  const [fromEditor] = useState(peekCaptionHandoff);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<ChunkedUpload | null>(null);
@@ -105,6 +108,15 @@ export const CreateProjectPage: React.FC = () => {
     setFile(selected);
     if (!name.trim()) setName(selected.name.replace(/\.[^/.]+$/, ''));
   };
+
+  useEffect(() => {
+    if (!fromEditor) return;
+    selectFile(fromEditor.file);
+    setName(fromEditor.name.trim() || fromEditor.file.name.replace(/\.[^/.]+$/, ''));
+    if (fromEditor.script) setScript(fromEditor.script.slice(0, SCRIPT_MAX));
+    clearCaptionHandoff();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromEditor]);
 
   const runUpload = async (target: Project, video: File) => {
     setStage('uploading');
@@ -181,6 +193,15 @@ export const CreateProjectPage: React.FC = () => {
 
       {stage === 'setup' && (
         <form onSubmit={handleSubmit} className="create-form-card" noValidate>
+          {fromEditor && (
+            <p className="create-from-editor" role="status">
+              <Clapperboard size={16} aria-hidden="true" />
+              <span>
+                <strong>Your edited video is ready.</strong>{' '}
+                {fromEditor.script ? 'Your editor subtitles are filled in as the script, so the captions follow your words.' : 'Check the name and press the button to make its captions.'}
+              </span>
+            </p>
+          )}
           <div>
             <span className="form-label" id="video-label">
               Video file <span aria-hidden="true" style={{ color: 'var(--brand-accent)' }}>*</span>

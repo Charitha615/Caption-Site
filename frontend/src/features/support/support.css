@@ -1,0 +1,54 @@
+/* "Report a problem" dialog — app theme colours, so it reads well in light and dark and in the editors. */
+.report-form { display: grid; gap: 16px; color: var(--ed-text, var(--text-main)); }
+.report-field { display: grid; gap: 8px; }
+.report-field > span { font-size: 0.85rem; font-weight: 600; color: var(--ed-text-strong, var(--text-main)); }
+.report-field textarea {
+  width: 100%; resize: vertical; min-height: 96px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--ed-border-strong, var(--border-dark)); background: var(--ed-input, var(--bg-subtle)); color: inherit; font: inherit; font-size: 0.9rem;
+}
+.report-field textarea:focus { outline: 2px solid var(--brand-primary, #7c3aed); outline-offset: 1px; }
+.report-capture { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.report-capture button {
+  display: grid; justify-items: start; gap: 2px; padding: 12px; border-radius: 10px; cursor: pointer; text-align: left;
+  border: 1px dashed var(--ed-border-strong, var(--border-dark)); background: var(--ed-chrome-2, var(--bg-subtle)); color: inherit; font: inherit;
+}
+.report-capture button:hover:not(:disabled) { border-style: solid; border-color: var(--brand-primary, #7c3aed); }
+.report-capture button svg { color: var(--brand-accent, #f97316); margin-bottom: 4px; }
+.report-capture strong { font-size: 0.86rem; }
+.report-capture small { font-size: 0.75rem; color: var(--ed-muted, var(--text-muted)); }
+.report-attachment { display: grid; gap: 6px; }
+.report-attachment img, .report-attachment video { width: 100%; max-height: 240px; object-fit: contain; border-radius: 10px; background: #000; }
+.report-attachment-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--ed-muted, var(--text-muted)); }
+.report-attachment-meta button { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: #f87171; cursor: pointer; font: inherit; }
+.report-error { margin: 0; padding: 8px 12px; border-radius: 8px; background: rgba(248, 113, 113, 0.12); color: #ef4444; font-size: 0.84rem; }
+.report-hint { margin: 0; font-size: 0.76rem; color: var(--ed-muted, var(--text-muted)); }
+.report-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.report-progress { height: 6px; border-radius: 99px; overflow: hidden; background: var(--ed-border, var(--bg-muted)); }
+.report-progress span { display: block; height: 100%; background: var(--brand-primary, #7c3aed); transition: width 0.2s; }
+.report-sent { display: grid; justify-items: center; gap: 10px; padding: 12px 4px 4px; text-align: center; color: var(--ed-text, var(--text-main)); }
+.report-sent svg { color: #22c55e; }
+.report-sent p { margin: 0; color: var(--ed-muted, var(--text-muted)); font-size: 0.88rem; }
+.report-sent a { color: var(--brand-accent, #f97316); font-weight: 600; }
+.report-recording {
+  position: fixed; z-index: 10000; left: 50%; bottom: 24px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; border-radius: 999px;
+  background: #111827; color: #f9fafb; font-size: 0.85rem; font-weight: 600; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+.report-recording-dot { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; animation: report-blink 1s infinite; }
+.report-recording button { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border: 0; border-radius: 999px; background: #ef4444; color: #fff; font: inherit; cursor: pointer; }
+@keyframes report-blink { 50% { opacity: 0.3; } }
+
+/* My reports and the admin list */
+.issue-list { display: grid; gap: 12px; }
+.issue-card { display: grid; gap: 8px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--border-color); background: var(--bg-surface); }
+.issue-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.8rem; color: var(--text-muted); }
+.issue-card-head strong { color: var(--text-main); font-size: 0.9rem; }
+.issue-desc { margin: 0; white-space: pre-wrap; line-height: 1.5; }
+.issue-reply { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--bg-subtle); white-space: pre-wrap; font-size: 0.88rem; }
+.issue-reply b { display: block; font-size: 0.75rem; color: var(--text-muted); margin-bottom: 2px; }
+.issue-context { display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.74rem; color: var(--text-muted); }
+.issue-context span { padding: 2px 8px; border-radius: 99px; background: var(--bg-subtle); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.issue-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.issue-actions textarea { flex: 1 1 260px; min-height: 60px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-dark); background: var(--bg-subtle); color: var(--text-main); font: inherit; font-size: 0.86rem; }
+.issue-media img, .issue-media video { width: 100%; max-height: 70vh; object-fit: contain; background: #000; border-radius: 8px; }
+.issue-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }

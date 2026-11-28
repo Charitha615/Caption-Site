@@ -14,6 +14,8 @@ export interface ModalProps {
   description?: string;
   /** Prevent closing via backdrop/Escape (e.g. while a request is running). */
   dismissible?: boolean;
+  /** Extra class on the dialog box, e.g. `ed-dialog` for the editors' dark theme. */
+  className?: string;
 }
 
 /** Open dialogs, innermost last: only the top one reacts to Escape/Tab. */
@@ -34,6 +36,7 @@ export const Modal: React.FC<ModalProps> = ({
   size = 'md',
   description,
   dismissible = true,
+  className,
 }) => {
   const titleId = useId();
   const descId = useId();
@@ -91,7 +94,7 @@ export const Modal: React.FC<ModalProps> = ({
     <div className="modal-overlay" onMouseDown={(e) => e.target === e.currentTarget && dismissible && onClose()}>
       <div
         ref={containerRef}
-        className={`modal-container modal-container-${size}`}
+        className={`modal-container modal-container-${size}${className ? ` ${className}` : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

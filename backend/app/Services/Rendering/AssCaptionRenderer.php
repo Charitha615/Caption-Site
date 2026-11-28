@@ -62,11 +62,13 @@ class AssCaptionRenderer
         $scale = min($width, $height) / 1080;
 
         $lines = [];
+        $captions = $this->oneAtATime($captions);
         foreach ($captions as $caption) {
             $text = $this->cleanText((string) ($caption['text'] ?? ''));
             $start = (float) ($caption['start'] ?? 0);
             $end = (float) ($caption['end'] ?? 0);
-            if ($text === '' || $end <= $start) {
+            $until = (float) $caption['visible_until'];
+            if ($text === '' || $end <= $start || $until <= $start) {
                 continue;
             }
             $resolved = $this->normalizer->resolve($global, $caption['style_override'] ?? null);
@@ -76,7 +78,7 @@ class AssCaptionRenderer
                 $text = mb_strtoupper($text, 'UTF-8');
                 $words = is_array($words) ? array_map(fn ($w) => array_merge($w, array_map(fn ($v) => is_string($v) ? mb_strtoupper($v, 'UTF-8') : $v, array_intersect_key($w, ['text' => 1, 'word' => 1]))), $words) : $words;
             }
-            array_push($lines, ...$this->captionEvents($text, $start, $end, $words, $resolved, $width, $height, $scale));
+            array_push($lines, ...$this->captionEvents($text, $start, $end, $words, $resolved, $width, $height, $scale, $until));
         }
 
         if ($watermark !== null && trim($watermark) !== '') {
@@ -84,6 +86,33 @@ class AssCaptionRenderer
         }
 
         return $this->header($width, $height, $global).implode("\n", $lines)."\n";
+    }
+
+    /**
+     * Like the editor preview, only one caption shows at a time: when captions overlap, the one
+     * that started last wins (frontend findCaptionIndexAt). Each caption therefore ends where the
+     * next one starts. Without this, styles that stay fully visible to their end (Bold, Pop, …)
+     * showed the old and the new line on top of each other for a moment.
+     *
+     * @param  list<array<string, mixed>>  $captions
+     * @return list<array<string, mixed>> sorted by start, each with `visible_until`
+     */
+    protected function oneAtATime(array $captions): array
+    {
+        // Only lines that will be drawn can take over from the one before.
+        $captions = array_filter($captions, fn ($c) => $this->cleanText((string) ($c['text'] ?? '')) !== '' && (float) ($c['end'] ?? 0) > (float) ($c['start'] ?? 0));
+        $order = array_keys($captions);
+        // By start; equal starts keep their order, so the later one wins (as in the preview).
+        usort($order, fn ($a, $b) => [(float) ($captions[$a]['start'] ?? 0), $a] <=> [(float) ($captions[$b]['start'] ?? 0), $b]);
+        $sorted = array_values(array_map(fn ($i) => $captions[$i], $order));
+        foreach ($sorted as $i => &$caption) {
+            $end = (float) ($caption['end'] ?? 0);
+            $next = $sorted[$i + 1]['start'] ?? null;
+            $caption['visible_until'] = $next === null ? $end : min($end, (float) $next);
+        }
+        unset($caption);
+
+        return $sorted;
     }
 
     /**
@@ -105,7 +134,7 @@ class AssCaptionRenderer
 
     /* ------------------------------------------------------------------ events */
 
-    protected function captionEvents(string $text, float $start, float $end, ?array $words, array $s, int $w, int $h, float $scale): array
+    protected function captionEvents(string $text, float $start, float $end, ?array $words, array $s, int $w, int $h, float $scale, ?float $visibleUntil = null): array
     {
         $fontPx = $s['fontSize'] * $scale;
         $padX = $s['padding'] * $scale;
@@ -131,6 +160,8 @@ class AssCaptionRenderer
             'y' => $y,
             'margin' => $margin,
             'entrance' => $this->entrance($s['animation'], $fontPx),
+            // Timing (word frames, fades) follows the caption's own end; it is only cut off sooner.
+            'cut' => $visibleUntil ?? $end,
         ];
 
         $base = sprintf('\fsp%s', $this->num($s['letterSpacing'] * $scale));
@@ -206,11 +237,16 @@ class AssCaptionRenderer
             $events[] = $this->dialogue(2, 'Text', $f['start'], $f['end'], $common, $textTags, $markup, $entrance);
         }
 
-        return $events;
+        return array_values(array_filter($events, fn (string $e) => $e !== ''));
     }
 
+    /** One event line, or '' when it falls after the caption is cut off. */
     protected function dialogue(int $layer, string $style, float $start, float $end, array $c, string $tags, string $text, bool $withEntrance = true): string
     {
+        $end = min($end, (float) ($c['cut'] ?? $end));
+        if ((int) round($end * 100) <= (int) round(max(0, $start) * 100)) { // nothing left at ASS (centisecond) precision
+            return '';
+        }
         $entrance = $withEntrance ? $c['entrance'] : ['tags' => '', 'dy' => 0];
         $pos = $entrance['dy'] != 0
             ? sprintf('\move(%s,%s,%s,%s,0,%d)', $this->num($c['x']), $this->num($c['y'] + $entrance['dy']), $this->num($c['x']), $this->num($c['y']), $entrance['moveMs'])
@@ -228,7 +264,7 @@ class AssCaptionRenderer
     {
         return match ($animation) {
             'fade' => ['tags' => '\fad(280,0)', 'dy' => 0],
-            'pop' => ['tags' => '\fad(120,0)\fscx60\fscy60\t(0,340,\fscx100\fscy100)', 'dy' => 0],
+            'pop' => ['tags' => '\fad(170,0)\fscx60\fscy60\t(0,230,0.6,\fscx104\fscy104)\t(230,340,\fscx100\fscy100)', 'dy' => 0],
             'bounce' => ['tags' => '\fad(160,0)', 'dy' => -0.6 * $fontPx, 'moveMs' => 360],
             'slide' => ['tags' => '\fad(240,0)', 'dy' => 0.4 * $fontPx, 'moveMs' => 320],
             default => ['tags' => '', 'dy' => 0],

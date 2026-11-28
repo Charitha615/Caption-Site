@@ -5,6 +5,7 @@ import {
   BUILT_IN_VOICES, aiErrorMessage, aiService, type Moment, type TextLanguage, type VoiceOption,
 } from '../ai/aiService';
 import { cleanClipAudio } from '../ai/cleanAudio';
+import { makeVoiceOver, splitSpeechText, type VoiceOverProgress } from '../ai/voiceOver';
 import { DEFAULT_SILENCE, SPEECH_RATE, findSilences, mixTimeline } from '../ai/timelineAudio';
 import { clipEnd, formatTime } from '../model';
 import { mergeRanges, totalDuration, useVideoEditorStore } from '../store';
@@ -74,9 +75,16 @@ function VoiceOver({ text, setText }: { text: string; setText: (t: string) => vo
   const { importFiles } = useImportFiles();
   const textRef = useRef<HTMLTextAreaElement>(null);
   const current = voices.find((v) => v.id === voice);
+  const [progress, setProgress] = useState<VoiceOverProgress | null>(null);
+  const parts = splitSpeechText(text).length;
 
   const generate = () => run('voice', async () => {
-    const blob = await aiService.speech(text.trim(), voice, style.trim());
+    let blob: Blob;
+    try {
+      blob = await makeVoiceOver(text, voice, style.trim(), setProgress);
+    } finally {
+      setProgress(null);
+    }
     const at = useVideoEditorStore.getState().playhead;
     const [id] = await importFiles([new File([blob], `AI voice ${current?.name ?? voice} ${new Date().toTimeString().slice(0, 5)}.wav`, { type: 'audio/wav' })]);
     if (id) useVideoEditorStore.getState().addMediaClip(id, { start: at, freeTrack: true });
@@ -98,7 +106,7 @@ function VoiceOver({ text, setText }: { text: string; setText: (t: string) => vo
     <div className="ve-recorder">
       <label className="ve-field">
         <span>What should the voice say?</span>
-        <textarea ref={textRef} rows={4} maxLength={3000} value={text} onChange={(e) => setText(e.target.value)} placeholder="ආයුබෝවන්! අද අපි බලමු…" />
+        <textarea ref={textRef} rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="ආයුබෝවන්! අද අපි බලමු…" />
       </label>
       <div className="ve-voice-bar">
         <StylePicker value={style} onChange={setStyle} />
@@ -106,8 +114,11 @@ function VoiceOver({ text, setText }: { text: string; setText: (t: string) => vo
       </div>
       <VoiceSelect voices={voices} value={voice} onChange={setVoice} />
       <button type="button" className="ve-secondary-btn" disabled={!text.trim() || busy !== null} onClick={() => void generate()}>
-        <Spin on={busy === 'voice'} icon={<Mic2 size={14} aria-hidden="true" />} /> {busy ? 'Making the voice…' : 'Make voice-over at the playhead'}
+        <Spin on={busy === 'voice'} icon={<Mic2 size={14} aria-hidden="true" />} /> {busy === 'voice' && progress && progress.total > 1
+          ? `Making the voice… part ${Math.min(progress.done + 1, progress.total)} of ${progress.total}`
+          : busy ? 'Making the voice…' : 'Make voice-over at the playhead'}
       </button>
+      {parts > 1 && !busy && <p className="ve-panel-hint">Long text: it is spoken in {parts} parts and joined into one voice-over.</p>}
       <p className="ve-panel-hint">Speaks Sinhala, English, Tamil and 100+ more languages, including mixed Sinhala and English. Emoji are skipped.</p>
     </div>
   );

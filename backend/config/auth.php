@@ -6,6 +6,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Disposable ("temp mail") email addresses
+    |--------------------------------------------------------------------------
+    |
+    | They can't sign up with a password, and never get the free Pro trial (so one person
+    | can't take a new trial every week with a new throwaway address). Google sign-in is
+    | not affected: Google has verified those addresses.
+    |
+    */
+
+    'disposable_emails' => [
+        'block_signup' => (bool) env('BLOCK_DISPOSABLE_EMAILS', true),
+        'source_url' => env('DISPOSABLE_EMAILS_URL', 'https://raw.githubusercontent.com/disposable-email-domains/disposable-email-domains/main/disposable_email_blocklist.conf'),
+        // Comma-separated domains to block as well, and listed domains to let through.
+        'extra' => array_values(array_filter(array_map('trim', explode(',', (string) env('DISPOSABLE_EMAILS_EXTRA', ''))))),
+        'allow' => array_values(array_filter(array_map('trim', explode(',', (string) env('DISPOSABLE_EMAILS_ALLOW', ''))))),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Authentication Defaults
     |--------------------------------------------------------------------------
     |
