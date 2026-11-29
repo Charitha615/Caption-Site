@@ -21,10 +21,31 @@ export interface PricingPlan {
 export const PRICING_CURRENCY = 'LKR';
 
 /** Caption animations that need Pro (word-by-word highlight). Mirrors backend config/plans.php `premium_animations`. */
-export const PRO_ANIMATIONS: ReadonlyArray<string> = ['karaoke', 'highlight'];
+export const PRO_ANIMATIONS: ReadonlyArray<string> = ['karaoke', 'highlight', 'tilt', 'wipe'];
 
-/** Built-in presets that need Pro. Free keeps Bold, Modern, Minimal and Classic. Mirrors backend config/plans.php `premium_presets`. */
-export const PRO_PRESETS: ReadonlyArray<string> = ['spotlight', 'hormozi', 'wordbox', 'tiktok', 'cinema', 'youtube'];
+/** Built-in presets that need Pro. Free keeps Bold, Modern, Minimal, Classic and the glow and pill styles. Mirrors backend config/plans.php `premium_presets`. */
+export const PRO_PRESETS: ReadonlyArray<string> = [
+  'spotlight', 'hormozi', 'wordbox', 'tiktok', 'cinema', 'youtube',
+  'keystack', 'keypop', 'wordrise', 'sunsetwipe', 'cherrytilt', 'voltburst',
+];
+
+/** Style effects that need Pro: style key → Pro values. Mirrors backend config/plans.php `premium_effects`. */
+export const PRO_EFFECTS = {
+  emphasis: ['keyword', 'stack'],
+  lineTransition: ['reveal'],
+} as const satisfies Record<string, ReadonlyArray<string>>;
+
+/** Whether a style (or a per-caption override) uses anything that needs Pro to export. */
+export function usesProStyle(style: {
+  animation?: string; preset?: string; behindSubject?: boolean; emphasis?: string; lineTransition?: string;
+} | null | undefined): boolean {
+  if (!style) return false;
+  return (!!style.animation && PRO_ANIMATIONS.includes(style.animation))
+    || (!!style.preset && PRO_PRESETS.includes(style.preset))
+    || !!style.behindSubject
+    || (Object.entries(PRO_EFFECTS) as Array<[keyof typeof PRO_EFFECTS, ReadonlyArray<string>]>)
+      .some(([key, values]) => typeof style[key] === 'string' && values.includes(style[key] as string));
+}
 
 export const PRO_PRICES = { monthly: 490, yearly: 3990 } as const;
 
@@ -68,7 +89,9 @@ export const PRICING_PLANS: PricingPlan[] = [
       'MP4 export up to 4K, no watermark',
       'All caption styles — word-by-word highlight, karaoke, Spotlight, Hormozi, Word Box',
       'Captions behind the person — big outlined text that sits behind you',
-      'AI tools: voice-over, translation, script writer, titles, highlights',
+      'AI included, no Google API key needed',
+      'AI tools: voice-over, conversations, translation, script writer, titles, highlights',
+      '20,000 AI voice characters a day',
       'Unlimited subtitle exports, 300 AI requests a day',
       '50 GB storage',
       'Priority WhatsApp support',

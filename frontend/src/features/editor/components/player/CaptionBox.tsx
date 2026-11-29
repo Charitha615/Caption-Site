@@ -3,8 +3,9 @@ import { useVideoStore } from '../../../../stores/editor/videoStore';
 import { getWordTimings } from '../../model/captionOps';
 import type { CaptionAnimation, CaptionSegment, CaptionStyle } from '../../model/types';
 import { captionBoxStyle } from '../../utils/captionStyle';
-import { splitGraphemes } from '../../utils/unicode';
-import { cascadeOpacity, cascadeWindows } from '../../utils/cascade';
+import { splitGraphemes, tokenizeWords } from '../../utils/unicode';
+import { cascadeOpacity, cascadeWindows, revealWindows, type CascadeWindow } from '../../utils/cascade';
+import { keywordIndex } from '../../utils/keyword';
 
 type CaptionLike = Pick<CaptionSegment, 'text' | 'start' | 'end' | 'words' | 'language'>;
 
@@ -32,18 +33,23 @@ export const CaptionBox = memo(function CaptionBox({
 }) {
   const box = useMemo(() => captionBoxStyle(style, scale), [style, scale]);
   const timed = animate && TIMED.includes(style.animation);
-  // The cascade works per word; typewriter already reveals text its own way.
-  const cascade = animate && style.lineTransition === 'cascade' && style.animation !== 'typewriter';
+  // Line transitions work per word; typewriter already reveals text its own way.
+  const transition = animate && style.animation !== 'typewriter' && (style.lineTransition === 'cascade' || style.lineTransition === 'reveal')
+    ? style.lineTransition
+    : null;
   const lang = caption.language === 'en' ? 'en' : 'si';
+  const emphasis = style.animation === 'typewriter' ? 'none' : style.emphasis ?? 'none';
 
-  const content = timed || cascade ? (
-    <TimedText caption={caption} animation={timed ? style.animation : 'none'} cascade={cascade} />
+  const content = timed || transition ? (
+    <TimedText caption={caption} animation={timed ? style.animation : 'none'} transition={transition} style={style} />
+  ) : emphasis !== 'none' ? (
+    <Words words={tokenizeWords(caption.text)} style={style} />
   ) : (
     <StaticText text={caption.text} />
   );
 
   return (
-    <div className="cap-box" style={box} lang={lang} data-anim={animate ? style.animation : 'none'}>
+    <div className="cap-box" style={box} lang={lang} data-anim={animate ? style.animation : 'none'} data-emphasis={emphasis}>
       <span className={`cap-text ${style.outlineWidth > 0 ? 'has-stroke' : ''}`}>
         <span className="cap-layer-stroke" aria-hidden>{content}</span>
         <span className="cap-layer-fill">{content}</span>
@@ -56,11 +62,46 @@ function StaticText({ text }: { text: string }) {
   return <>{text || ' '}</>;
 }
 
+type Transition = 'cascade' | 'reveal' | null;
+type WordStyle = Pick<CaptionStyle, 'emphasis' | 'animation'>;
+
 /** Subscribes to the clock, but re-renders only when the active word / revealed length changes. */
-function TimedText({ caption, animation, cascade }: { caption: CaptionLike; animation: CaptionAnimation; cascade: boolean }) {
+function TimedText({ caption, animation, transition, style }: { caption: CaptionLike; animation: CaptionAnimation; transition: Transition; style: WordStyle }) {
   if (animation === 'typewriter') return <Typewriter caption={caption} />;
   const mode = animation === 'karaoke' ? 'karaoke' : animation === 'highlight' ? 'box' : 'none';
-  return <WordHighlight caption={caption} mode={mode} cascade={cascade} />;
+  return <WordHighlight caption={caption} mode={mode} transition={transition} style={style} />;
+}
+
+/**
+ * The words of a caption as spans. The key word (if the style has one) is bigger and coloured;
+ * with 'stack' it sits on a line of its own (a line break instead of the spaces around it, like
+ * the export's \N). `active` / `opacities` come from the clock in WordHighlight.
+ */
+function Words({ words, style, mode = 'none', active = -1, opacities = null }: {
+  words: string[];
+  style: WordStyle;
+  mode?: 'karaoke' | 'box' | 'none';
+  active?: number;
+  opacities?: number[] | null;
+}) {
+  if (words.length === 0) return <>{' '}</>;
+  const key = keywordIndex(words, style);
+  const stack = key >= 0 && style.emphasis === 'stack';
+  return (
+    <>
+      {words.map((text, i) => (
+        <React.Fragment key={i}>
+          <span
+            className={`cap-word ${i === key ? 'is-key' : ''} ${mode !== 'none' && i === active ? `is-active is-${mode}` : ''} ${mode === 'karaoke' && i < active ? 'is-spoken' : ''}`}
+            style={opacities ? { opacity: opacities[i] } : undefined}
+          >
+            {text}
+          </span>
+          {i < words.length - 1 ? (stack && (i === key || i + 1 === key) ? '\n' : ' ') : null}
+        </React.Fragment>
+      ))}
+    </>
+  );
 }
 
 function Typewriter({ caption }: { caption: CaptionLike }) {
@@ -86,12 +127,15 @@ function Typewriter({ caption }: { caption: CaptionLike }) {
 
 const OPACITY_STEPS = 12;
 
-function WordHighlight({ caption, mode, cascade }: { caption: CaptionLike; mode: 'karaoke' | 'box' | 'none'; cascade: boolean }) {
+function WordHighlight({ caption, mode, transition, style }: { caption: CaptionLike; mode: 'karaoke' | 'box' | 'none'; transition: Transition; style: WordStyle }) {
   const words = useMemo(() => getWordTimings(caption as CaptionSegment), [caption]);
-  const windows = useMemo(
-    () => (cascade ? cascadeWindows(words.length, caption.start, caption.end) : null),
-    [cascade, words.length, caption.start, caption.end]
+  const windows = useMemo<CascadeWindow[] | null>(
+    () => (transition === 'cascade'
+      ? cascadeWindows(words.length, caption.start, caption.end)
+      : transition === 'reveal' ? revealWindows(words, caption.start, caption.end) : null),
+    [transition, words, caption.start, caption.end]
   );
+  const texts = useMemo(() => words.map((w) => w.text), [words]);
   // A string key (active word + quantised opacities) so React re-renders only when something visible changes.
   const frame = useVideoStore(
     useCallback(
@@ -108,23 +152,7 @@ function WordHighlight({ caption, mode, cascade }: { caption: CaptionLike; mode:
       [words, windows, mode]
     )
   );
-  if (words.length === 0) return <>{' '}</>;
   const [activeKey, fadeKey] = frame.split('|');
-  const active = Number(activeKey);
   const opacities = fadeKey ? fadeKey.split(',').map((v) => Number(v) / OPACITY_STEPS) : null;
-  return (
-    <>
-      {words.map((w, i) => (
-        <React.Fragment key={i}>
-          <span
-            className={`cap-word ${mode !== 'none' && i === active ? `is-active is-${mode}` : ''} ${mode === 'karaoke' && i < active ? 'is-spoken' : ''}`}
-            style={opacities ? { opacity: opacities[i] } : undefined}
-          >
-            {w.text}
-          </span>
-          {i < words.length - 1 ? ' ' : null}
-        </React.Fragment>
-      ))}
-    </>
-  );
+  return <Words words={texts} style={style} mode={mode} active={Number(activeKey)} opacities={opacities} />;
 }

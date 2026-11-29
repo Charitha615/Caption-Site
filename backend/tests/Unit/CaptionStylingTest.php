@@ -74,7 +74,7 @@ class CaptionStylingTest extends TestCase
     {
         $backend = json_decode(file_get_contents(resource_path('captions/presets.json')), true);
         $keys = array_column($backend['presets'], 'key');
-        $this->assertSame(['spotlight', 'hormozi', 'wordbox', 'modern', 'bold', 'minimal', 'cinema', 'youtube', 'tiktok', 'classic'], $keys);
+        $this->assertSame(['spotlight', 'hormozi', 'wordbox', 'modern', 'bold', 'minimal', 'cinema', 'youtube', 'tiktok', 'classic', 'neon', 'ember', 'goldglow', 'nightpill', 'lemonpill', 'keystack', 'keypop', 'wordrise', 'sunsetwipe', 'cherrytilt', 'voltburst'], $keys);
         foreach ($backend['presets'] as $preset) {
             $this->assertSame([], $this->normalizer->errors($preset['style']), "preset {$preset['key']}");
         }
@@ -359,5 +359,77 @@ class CaptionStylingTest extends TestCase
         $events = $this->events($ass);
         $this->assertCount(1, $events);
         $this->assertStringEndsWith('New', $events[0]);
+    }
+
+    public function test_normalizer_accepts_the_key_word_reveal_and_new_animations(): void
+    {
+        $style = $this->normalizer->normalizePartial([
+            'emphasis' => 'stack', 'emphasisColor' => '#b6ff3b', 'emphasisScale' => 999,
+            'lineTransition' => 'reveal', 'animation' => 'wipe',
+        ]);
+
+        $this->assertSame(['emphasis' => 'stack', 'emphasisColor' => '#B6FF3B', 'emphasisScale' => 250, 'lineTransition' => 'reveal', 'animation' => 'wipe'], $style);
+        $this->assertSame([], $this->normalizer->normalizePartial(['emphasis' => 'huge', 'animation' => 'spin']));
+        $this->assertSame('none', $this->normalizer->normalize([])['emphasis'], 'older styles have no key word');
+    }
+
+    public function test_the_key_word_is_the_longest_word_ignoring_punctuation(): void
+    {
+        $on = ['emphasis' => 'keyword', 'animation' => 'none'];
+
+        $this->assertSame(3, $this->renderer->keywordIndex('අනේ බං මේ bundle එක', $on));
+        $this->assertSame(0, $this->renderer->keywordIndex('Hello hello!!!', $on), 'a tie goes to the first word; "!!!" does not count');
+        $this->assertSame(-1, $this->renderer->keywordIndex('අනේ බං', ['emphasis' => 'none', 'animation' => 'none']));
+        $this->assertSame(-1, $this->renderer->keywordIndex('අනේ බං', ['emphasis' => 'keyword', 'animation' => 'typewriter']), 'typewriter reveals text its own way');
+    }
+
+    public function test_stacked_key_word_is_bigger_coloured_and_on_its_own_line_on_every_layer(): void
+    {
+        $ass = $this->renderer->render(
+            [['start' => 0, 'end' => 2, 'text' => 'මේ skin bundle එක']],
+            ['animation' => 'none', 'lineTransition' => 'none', 'fontSize' => 60, 'emphasis' => 'stack', 'emphasisScale' => 200,
+                'emphasisColor' => '#00FF00', 'textColor' => '#FFFFFF', 'shadowOpacity' => 80, 'shadowBlur' => 20, 'shadowOffsetY' => 0,
+                'backgroundOpacity' => 50],
+            1080, 1920,
+        );
+        [$box, $shadow, $text] = $this->events($ass);
+
+        // Text layer: a line break before and after the key word, which is twice the size and green, then back to normal.
+        $this->assertMatchesRegularExpression('/skin\\\\N\{\\\\1c&H00FF00&\\\\fs145.2\}bundle\{\\\\fs72.6\\\\1c&HFFFFFF&\}\\\\N/u', $text);
+        // Shadow and box layers get the same size and line breaks (so they line up) but not the colour.
+        foreach ([$shadow, $box] as $layer) {
+            $this->assertStringContainsString('skin\N{\fs145.2}bundle{\fs72.6}\N', $layer);
+            $this->assertStringNotContainsString('&H00FF00&', $layer);
+        }
+    }
+
+    public function test_reveal_shows_each_word_when_it_is_spoken_and_keeps_it(): void
+    {
+        $ass = $this->renderer->render(
+            [['start' => 10, 'end' => 13, 'text' => 'එක දෙක තුන', 'words' => [
+                ['text' => 'එක', 'start' => 10, 'end' => 11], ['text' => 'දෙක', 'start' => 11, 'end' => 12], ['text' => 'තුන', 'start' => 12, 'end' => 13],
+            ]]],
+            ['animation' => 'none', 'lineTransition' => 'reveal', 'shadowOpacity' => 0, 'backgroundOpacity' => 0],
+            1280, 720,
+        );
+        [$text] = $this->events($ass);
+
+        $this->assertMatchesRegularExpression('/\\\\1a&HFF&\\\\3a&HFF&\\\\t\(0,120,\\\\1a&H00&\\\\3a&H00&\)\}එක/u', $text);
+        $this->assertMatchesRegularExpression('/\\\\1a&HFF&\\\\3a&HFF&\\\\t\(2000,2120,\\\\1a&H00&\\\\3a&H00&\)\}තුන/u', $text);
+        $this->assertStringNotContainsString('\1a&HFF&\3a&HFF&)', $text, 'no word fades out before the caption ends');
+    }
+
+    public function test_zoom_tilt_and_wipe_entrances(): void
+    {
+        $tags = fn (string $animation) => $this->events($this->renderer->render(
+            [['start' => 0, 'end' => 2, 'text' => 'Hello']],
+            ['animation' => $animation, 'lineTransition' => 'none', 'shadowOpacity' => 0, 'backgroundOpacity' => 0, 'maxWidth' => 80, 'padding' => 0, 'fontSize' => 54],
+            1000, 1000,
+        ))[0];
+
+        $this->assertStringContainsString('\fscx135\fscy135\t(0,260,0.5,\fscx100\fscy100)', $tags('zoom'));
+        $this->assertStringContainsString('\frz-9\t(0,320,0.6,\frz0)', $tags('tilt'));
+        // 80% of 1000 px wraps at 800 px around the centre: clip from x = 100 − 50 (one font size of room) to 950.
+        $this->assertStringContainsString('\clip(50,0,50,1000)\t(0,420,0.7,\clip(50,0,950,1000))', $tags('wipe'));
     }
 }

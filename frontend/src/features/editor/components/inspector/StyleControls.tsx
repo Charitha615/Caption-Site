@@ -5,6 +5,7 @@ import { FONT_WEIGHTS, LATIN_FONTS, SINHALA_FONTS } from '../../model/fonts';
 import { ALIGN_POSITIONS, ANIMATIONS } from '../../model/presets';
 import type { AlignMatrix, CaptionStyle } from '../../model/types';
 import { ColorField, Field, Section, Segmented, SliderField } from '../controls';
+import { usePlan } from '../../../../hooks/usePlan';
 
 const MATRIX: AlignMatrix[] = ['top-left', 'top-center', 'top-right', 'mid-left', 'center', 'mid-right', 'bottom-left', 'bottom-center', 'bottom-right'];
 
@@ -20,6 +21,11 @@ export const StyleControls = memo(function StyleControls({ value, target }: { va
     },
     [target]
   );
+
+  const plan = usePlan();
+  const proBadge = plan.known && !plan.features.premium_styles
+    ? <span className="ed-pro-badge" title="Exporting this needs Pro">Pro</span>
+    : undefined;
 
   return (
     <>
@@ -72,15 +78,36 @@ export const StyleControls = memo(function StyleControls({ value, target }: { va
       </Section>
 
       <Section title="Line in / out">
-        <Segmented<'none' | 'cascade'>
+        <Segmented<CaptionStyle['lineTransition']>
           ariaLabel="Line in and out"
           value={value.lineTransition}
           onChange={(v) => set('lineTransition', v)}
           options={[
             { value: 'none', label: 'Instant' },
             { value: 'cascade', label: 'Word fade', tip: 'Words fade in first to last, then fade out last to first' },
+            { value: 'reveal', label: <>Word reveal{proBadge}</>, tip: 'Each word appears as it is spoken' },
           ]}
         />
+      </Section>
+
+      <Section title="Key word" actions={proBadge}>
+        <Segmented<CaptionStyle['emphasis']>
+          ariaLabel="Key word"
+          value={value.emphasis}
+          onChange={(v) => set('emphasis', v)}
+          options={[
+            { value: 'none', label: 'Off' },
+            { value: 'keyword', label: 'Bigger word', tip: 'The longest word of each caption is bigger and coloured' },
+            { value: 'stack', label: 'Stacked', tip: 'The key word on a line of its own, big; the rest small around it' },
+          ]}
+        />
+        {value.emphasis !== 'none' && (
+          <div className="ed-grid-2">
+            <ColorField label="Key word colour" value={value.emphasisColor} onChange={(v) => set('emphasisColor', v)} />
+            <SliderField label="Key word size" value={value.emphasisScale} min={100} max={250} step={5} unit="%" onChange={(v) => set('emphasisScale', v)} />
+          </div>
+        )}
+        {value.emphasis !== 'none' && value.animation === 'typewriter' && <p className="ed-help">The typewriter animation shows no key word.</p>}
       </Section>
 
       <Section title="Colour & stroke">

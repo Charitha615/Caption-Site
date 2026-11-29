@@ -154,6 +154,12 @@ export interface AiVoicesUsage {
   /** Set while Google is refusing voices for the key (its limit was reached), until it said to retry. */
   limited_until: string | null;
   message: string | null;
+  /** The plan's AI runs on the platform's key (Pro): no own key needed, up to `characters_limit` voice characters a day. */
+  included?: boolean;
+  /** Voice characters made on the platform's key today. */
+  characters_today?: number;
+  /** Daily cap on the platform's key; null = no cap. */
+  characters_limit?: number | null;
 }
 
 export interface DashboardData {

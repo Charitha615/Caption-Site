@@ -45,6 +45,9 @@ class AssCaptionRenderer
 
     public const CASCADE_MAX_STAGGER = 0.06;
 
+    /** Reveal line transition: seconds each word takes to fade in — keep equal to frontend utils/cascade.ts. */
+    public const REVEAL_FADE = 0.12;
+
     public function __construct(
         protected CaptionStyleNormalizer $normalizer,
         protected FontRegistry $fonts,
@@ -154,12 +157,18 @@ class AssCaptionRenderer
         $wrapWidth = max($fontPx * 2, $s['maxWidth'] / 100 * $w - 2 * $padX);
         $margin = (int) max(0, round(($w - $wrapWidth) / 2));
 
+        // Horizontal extent the text can occupy (for the wipe's clip), with room for padding, stroke and glow.
+        $left = $x - match ($horizontal) {
+            'left' => 0, 'right' => $wrapWidth, default => $wrapWidth / 2
+        } - $padX - $fontPx;
+        $right = $left + $wrapWidth + 2 * $padX + 2 * $fontPx;
+
         $common = [
             'an' => self::ANCHORS[$s['alignMatrix']] ?? 2,
             'x' => $x,
             'y' => $y,
             'margin' => $margin,
-            'entrance' => $this->entrance($s['animation'], $fontPx),
+            'entrance' => $this->entrance($s['animation'], $fontPx, $left, $right, $h),
             // Timing (word frames, fades) follows the caption's own end; it is only cut off sooner.
             'cut' => $visibleUntil ?? $end,
         ];
@@ -167,6 +176,9 @@ class AssCaptionRenderer
         $base = sprintf('\fsp%s', $this->num($s['letterSpacing'] * $scale));
         $runs = $this->scriptRuns($text);
         $events = [];
+        // Plain text of a layer; with a key word it goes word by word (bigger key word, own colour on the text layer).
+        $hasKeyword = $this->keywordIndex($text, $s) >= 0;
+        $plain = fn (bool $keyColour) => $hasKeyword ? $this->wordMarkup($text, -1, $s, $scale, '', '', null, $keyColour) : $this->markup($runs, $s, $scale);
 
         // Layer 0 — background box.
         if ($s['backgroundOpacity'] > 0) {
@@ -175,7 +187,7 @@ class AssCaptionRenderer
                 '\bord0\xbord%s\ybord%s\shad0\1a&HFF&\3a&HFF&\4c%s\4a%s',
                 $this->num($padX), $this->num($padY), $this->color($s['backgroundColor']), $this->alpha($s['backgroundOpacity']),
             );
-            $events[] = $this->dialogue(0, 'Box', $start, $end, $common, $tags, $this->markup($runs, $s, $scale));
+            $events[] = $this->dialogue(0, 'Box', $start, $end, $common, $tags, $plain(false));
         }
 
         // Layer 1 — shadow (blurred copy of the outlined text, offset).
@@ -200,10 +212,13 @@ class AssCaptionRenderer
             default => [['start' => $start, 'end' => $end, 'word' => -1, 'visible' => null]],
         };
 
-        // Cascade line transition: per-word fade in (first → last) and out (last → first).
-        $cascade = ($s['lineTransition'] ?? 'none') === 'cascade' && $s['animation'] !== 'typewriter'
-            ? $this->cascadeWindows(count($this->tokens($text)), $start, $end)
-            : null;
+        // Line transitions, per word: cascade fades in first → last and out last → first;
+        // reveal shows each word as it is spoken.
+        $cascade = $s['animation'] === 'typewriter' ? null : match ($s['lineTransition'] ?? 'none') {
+            'cascade' => $this->cascadeWindows(count($this->tokens($text)), $start, $end),
+            'reveal' => $this->revealWindows($this->wordTimings($text, $start, $end, $words), $start, $end),
+            default => null,
+        };
         $shadowAlpha = 255 - (int) round(max(0, min(100, $s['shadowOpacity'])) / 100 * 255);
         $fadeFor = fn (array $f, array $targets, ?int $onlyWord = null) => $cascade === null ? null
             : fn (int $word) => $onlyWord === null || $onlyWord === $word ? $this->cascadeTags($cascade[$word] ?? null, $f['start'], $f['end'], $targets) : '';
@@ -215,8 +230,8 @@ class AssCaptionRenderer
             if ($hasShadow) {
                 $markup = match (true) {
                     $f['visible'] !== null => $this->typewriterMarkup($text, $f['visible'], $s, $scale),
-                    $cascade !== null => $this->wordMarkup($text, -1, $s, $scale, '', '', $fadeFor($f, ['1a' => $shadowAlpha, '3a' => $shadowAlpha])),
-                    default => $this->markup($runs, $s, $scale),
+                    $cascade !== null => $this->wordMarkup($text, -1, $s, $scale, '', '', $fadeFor($f, ['1a' => $shadowAlpha, '3a' => $shadowAlpha]), false),
+                    default => $plain(false),
                 };
                 $events[] = $this->dialogue(1, 'Text', $f['start'], $f['end'], $shadowCommon, $shadowTags, $markup, $entrance);
             }
@@ -226,11 +241,11 @@ class AssCaptionRenderer
                 $f['word'] >= 0 && $s['animation'] === 'karaoke' => $this->wordMarkup($text, $f['word'], $s, $scale, sprintf('\1c%s', $this->color($s['highlightColor'])), sprintf('\1c%s', $this->color($s['textColor'])), $textFade),
                 $f['word'] >= 0 && $s['animation'] === 'highlight' => $this->wordMarkup($text, $f['word'], $s, $scale, sprintf('\1c%s\3c%s\bord%s', $this->color($s['highlightTextColor'] ?? '#000000'), $this->color($s['highlightColor']), $this->num($stroke)), sprintf('\1c%s\3c%s\bord%s', $this->color($s['textColor']), $this->color($s['outlineColor']), $this->num($stroke)), $textFade),
                 $cascade !== null => $this->wordMarkup($text, -1, $s, $scale, '', '', $textFade),
-                default => $this->markup($runs, $s, $scale),
+                default => $plain(true),
             };
             if ($f['word'] >= 0 && $s['animation'] === 'highlight') {
                 // Word box: a Box-style event where only the active word's box is opaque.
-                $boxMarkup = $this->wordMarkup($text, $f['word'], $s, $scale, '\3a&H00&', '\3a&HFF&', $fadeFor($f, ['3a' => 0], $f['word']));
+                $boxMarkup = $this->wordMarkup($text, $f['word'], $s, $scale, '\3a&H00&', '\3a&HFF&', $fadeFor($f, ['3a' => 0], $f['word']), false);
                 $hlTags = $base.sprintf('\bord0\xbord%1$s\ybord%2$s\shad0\1a&HFF&\3c%3$s\3a&HFF&\4a&HFF&', $this->num(0.14 * $fontPx), $this->num(0.08 * $fontPx), $this->color($s['highlightColor']));
                 $events[] = $this->dialogue(1, 'WordBox', $f['start'], $f['end'], $common, $hlTags, $boxMarkup, false);
             }
@@ -259,12 +274,21 @@ class AssCaptionRenderer
         );
     }
 
-    /** Entrance animations equivalent to the preview's CSS keyframes. */
-    protected function entrance(string $animation, float $fontPx): array
+    /**
+     * Entrance animations equivalent to the preview's CSS keyframes. `$left`/`$right` bound the
+     * text horizontally, for the wipe's clip.
+     */
+    protected function entrance(string $animation, float $fontPx, float $left = 0, float $right = 0, int $height = 0): array
     {
         return match ($animation) {
             'fade' => ['tags' => '\fad(280,0)', 'dy' => 0],
             'pop' => ['tags' => '\fad(170,0)\fscx60\fscy60\t(0,230,0.6,\fscx104\fscy104)\t(230,340,\fscx100\fscy100)', 'dy' => 0],
+            // Bursts in from big (CSS cap-zoom).
+            'zoom' => ['tags' => '\fad(180,0)\fscx135\fscy135\t(0,260,0.5,\fscx100\fscy100)', 'dy' => 0],
+            // Turns into place from a slight clockwise tilt (ASS \frz is counter-clockwise; CSS cap-tilt).
+            'tilt' => ['tags' => '\fad(200,0)\frz-9\t(0,320,0.6,\frz0)', 'dy' => 0],
+            // Revealed left to right (CSS cap-wipe).
+            'wipe' => ['tags' => sprintf('\clip(%1$s,0,%1$s,%3$d)\t(0,420,0.7,\clip(%1$s,0,%2$s,%3$d))', $this->num($left), $this->num($right), $height), 'dy' => 0],
             'bounce' => ['tags' => '\fad(160,0)', 'dy' => -0.6 * $fontPx, 'moveMs' => 360],
             'slide' => ['tags' => '\fad(240,0)', 'dy' => 0.4 * $fontPx, 'moveMs' => 320],
             default => ['tags' => '', 'dy' => 0],
@@ -372,16 +396,46 @@ class AssCaptionRenderer
         return $runs;
     }
 
-    protected function runTags(string $script, array $s, float $scale): string
+    /** `$factor` scales the size (the key word). */
+    protected function runTags(string $script, array $s, float $scale, float $factor = 1.0): string
     {
         $css = $script === 'sinhala' ? $s['fontFamily'] : $s['englishFontFamily'];
         $family = $this->fonts->family($css, $script);
-        $size = $s['fontSize'] * $scale * $this->fonts->sizeFactor($family);
         $italic = $s['fontStyle'] === 'italic';
         $face = $this->fonts->face($family, (int) $s['fontWeight'], $italic);
 
         // \i1 on a non-italic face makes libass slant it — same as the preview's synthetic italic.
-        return sprintf('{\fn%s\fs%s\b%d\i%d}', $face['name'], $this->num($size), $face['weight'], $italic ? 1 : 0);
+        return sprintf('{\fn%s%s\b%d\i%d}', $face['name'], $this->sizeTag($script, $s, $scale, $factor), $face['weight'], $italic ? 1 : 0);
+    }
+
+    /** \fs for a script run's font, corrected for that font's metrics. */
+    protected function sizeTag(string $script, array $s, float $scale, float $factor = 1.0): string
+    {
+        $family = $this->fonts->family($script === 'sinhala' ? $s['fontFamily'] : $s['englishFontFamily'], $script);
+
+        return '\fs'.$this->num($s['fontSize'] * $scale * $this->fonts->sizeFactor($family) * $factor);
+    }
+
+    /**
+     * The caption's key word (index among its whitespace-separated words), or -1 when the style has
+     * no key word. Mirrors frontend utils/keyword.ts: the longest word, ignoring punctuation around
+     * it; the first one on a tie.
+     */
+    public function keywordIndex(string $text, array $s): int
+    {
+        if (($s['emphasis'] ?? 'none') === 'none' || $s['animation'] === 'typewriter') {
+            return -1;
+        }
+        $best = -1;
+        $bestScore = 0;
+        foreach ($this->tokens($text) as $i => $token) {
+            $score = mb_strlen((string) preg_replace('/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/u', '', $token));
+            if ($score > $bestScore) {
+                [$best, $bestScore] = [$i, $score];
+            }
+        }
+
+        return $best;
     }
 
     protected function markup(array $runs, array $s, float $scale): string
@@ -402,13 +456,20 @@ class AssCaptionRenderer
      * every word frame, gap frame, shadow and word box lines up to the pixel (no shifting
      * when the highlight moves). Words are whitespace-separated and may span script runs.
      */
-    protected function wordMarkup(string $text, int $active, array $s, float $scale, string $onTags, string $offTags, ?\Closure $wordTags = null): string
+    protected function wordMarkup(string $text, int $active, array $s, float $scale, string $onTags, string $offTags, ?\Closure $wordTags = null, bool $keyColour = true): string
     {
+        // Key word: bigger on every layer (so they line up), in its own colour on the text layer
+        // ($keyColour) unless it is the spoken word; 'stack' puts it on a line of its own.
+        $key = $this->keywordIndex($text, $s);
+        $stack = $key >= 0 && $s['emphasis'] === 'stack';
+        $keyFactor = $key >= 0 ? $s['emphasisScale'] / 100 : 1.0;
+        $keyTags = $key >= 0 && $keyColour ? '\1c'.$this->color($s['emphasisColor']) : '';
+
         $out = '';
         $wordIndex = -1;
         $inWord = false;
         foreach ($this->scriptRuns($text) as $run) {
-            $out .= $this->runTags($run['script'], $s, $scale);
+            $out .= $this->runTags($run['script'], $s, $scale, $inWord && $wordIndex === $key ? $keyFactor : 1.0);
             foreach (preg_split('/(\s+)/u', $run['text'], -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY) ?: [] as $part) {
                 if (preg_match('/^\s+$/u', $part)) {
                     // End the active word's styling at the word itself, so a highlight box never
@@ -416,11 +477,22 @@ class AssCaptionRenderer
                     if ($inWord && $wordIndex === $active && $offTags !== '') {
                         $out .= '{'.$offTags.'}';
                     }
+                    if ($inWord && $wordIndex === $key) {
+                        $out .= '{'.$this->sizeTag($run['script'], $s, $scale).($keyTags !== '' ? '\1c'.$this->color($s['textColor']) : '').'}';
+                    }
                     $inWord = false;
+                    if ($stack && ($wordIndex === $key || $wordIndex + 1 === $key)) {
+                        $out .= '\N';
+
+                        continue;
+                    }
                 } elseif (! $inWord) {
                     $inWord = true;
                     $wordIndex++;
-                    $tags = ($wordIndex === $active ? $onTags : $offTags).($wordTags ? $wordTags($wordIndex) : '');
+                    $isKey = $wordIndex === $key;
+                    $tags = ($wordIndex === $active ? $onTags : $offTags.($isKey ? $keyTags : ''))
+                        .($isKey ? $this->sizeTag($run['script'], $s, $scale, $keyFactor) : '')
+                        .($wordTags ? $wordTags($wordIndex) : '');
                     if ($tags !== '') {
                         $out .= '{'.$tags.'}';
                     }
@@ -454,6 +526,23 @@ class AssCaptionRenderer
         }
 
         return $windows;
+    }
+
+    /**
+     * Per-word windows for the "reveal" line transition (mirrors frontend utils/cascade.ts
+     * revealWindows): each word fades in as it is spoken and stays until the caption ends.
+     *
+     * @param  list<array{start: float, end: float}>  $timings
+     * @return list<array{inStart: float, inEnd: float, outStart: float, outEnd: float}>
+     */
+    public function revealWindows(array $timings, float $start, float $end): array
+    {
+        return array_map(function (array $t) use ($start, $end) {
+            $in = max($start, min($end, $t['start']));
+
+            // outEnd one fade past the end: fully visible until the caption ends (see cascadeTags).
+            return ['inStart' => $in, 'inEnd' => $in + self::REVEAL_FADE, 'outStart' => $end, 'outEnd' => $end + self::REVEAL_FADE];
+        }, $timings);
     }
 
     /**

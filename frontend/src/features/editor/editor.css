@@ -830,6 +830,13 @@
 .cap-word.is-active {
   transition: color 0.08s linear, background-color 0.08s linear;
 }
+/* Key word: bigger, in its own colour (before the karaoke / box rules, so the spoken word's colour wins). */
+.cap-word.is-key {
+  font-size: calc(var(--cap-key-scale, 1) * 1em);
+}
+.cap-layer-fill .cap-word.is-key {
+  color: var(--cap-key-color);
+}
 .cap-layer-fill .cap-word.is-karaoke {
   color: var(--cap-highlight);
 }
@@ -848,6 +855,16 @@
 .cap-box[data-anim='pop'] { animation: cap-pop 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.25) both; }
 .cap-box[data-anim='bounce'] { animation: cap-bounce 0.55s cubic-bezier(0.25, 0.8, 0.35, 1) both; }
 .cap-box[data-anim='slide'] { animation: cap-slide 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+/* Mirrored by AssCaptionRenderer::entrance(). */
+.cap-box[data-anim='zoom'] { animation: cap-zoom 0.26s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+.cap-box[data-anim='tilt'] { animation: cap-tilt 0.32s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+.cap-box[data-anim='wipe'] { animation: cap-wipe 0.42s cubic-bezier(0.3, 0.6, 0.3, 1) both; }
+@keyframes cap-zoom { from { opacity: 0; transform: scale(1.35); } }
+@keyframes cap-tilt { from { opacity: 0; transform: rotate(9deg); } }
+@keyframes cap-wipe {
+  from { clip-path: inset(-50% 100% -50% -50%); }
+  to { clip-path: inset(-50% -50% -50% -50%); }
+}
 @keyframes cap-fade { from { opacity: 0; } }
 @keyframes cap-pop { from { opacity: 0; transform: scale(0.6); } }
 @keyframes cap-bounce {
@@ -2035,6 +2052,9 @@ select.ed-input {
 .ed-template-demo[data-anim='pop'] span { animation-name: demo-pop; }
 .ed-template-demo[data-anim='bounce'] span { animation-name: demo-bounce; }
 .ed-template-demo[data-anim='slide'] span { animation-name: demo-slide; }
+.ed-template-demo[data-anim='zoom'] span { animation-name: demo-zoom; }
+.ed-template-demo[data-anim='tilt'] span { animation-name: demo-tilt; }
+.ed-template-demo[data-anim='wipe'] span { animation-name: demo-wipe; }
 .ed-template-demo[data-anim='typewriter'] span:last-child { animation-name: demo-type; }
 .ed-template-demo[data-anim='karaoke'] span:first-child { animation-name: demo-karaoke; }
 .ed-template-demo[data-anim='karaoke'] span:last-child { animation-name: demo-karaoke; animation-delay: 0.8s; }
@@ -2045,6 +2065,9 @@ select.ed-input {
 @keyframes demo-pop { 0%, 10% { transform: scale(0.4); opacity: 0; } 35% { transform: scale(1.15); opacity: 1; } 50%, 100% { transform: scale(1); } }
 @keyframes demo-bounce { 0%, 10% { transform: translateY(-14px); opacity: 0; } 35% { transform: translateY(3px); opacity: 1; } 50%, 100% { transform: translateY(0); } }
 @keyframes demo-slide { 0%, 10% { transform: translateY(10px); opacity: 0; } 40%, 100% { transform: translateY(0); opacity: 1; } }
+@keyframes demo-zoom { 0%, 10% { transform: scale(1.6); opacity: 0; } 35%, 100% { transform: scale(1); opacity: 1; } }
+@keyframes demo-tilt { 0%, 10% { transform: rotate(14deg); opacity: 0; } 40%, 100% { transform: rotate(0); opacity: 1; } }
+@keyframes demo-wipe { 0%, 10% { clip-path: inset(0 100% 0 0); } 45%, 100% { clip-path: inset(0 0 0 0); } }
 @keyframes demo-type { 0%, 45% { opacity: 0; } 50%, 100% { opacity: 1; } }
 @keyframes demo-karaoke { 0%, 50% { color: var(--ed-accent); } 51%, 100% { color: #fff; } }
 @keyframes demo-box { 0%, 50% { background: var(--ed-accent); } 51%, 100% { background: transparent; } }

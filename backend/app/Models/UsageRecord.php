@@ -17,6 +17,9 @@ class UsageRecord extends Model
     /** One call to an AI provider (metadata: provider, model, tokens). */
     public const ACTION_AI_REQUEST = 'ai_request';
 
+    /** Characters spoken as AI voices on the platform's Gemini key (counts toward the plan's daily cap). */
+    public const ACTION_SERVER_VOICE = 'server_voice';
+
     /** One subtitle/text export (metadata: type). */
     public const ACTION_EXPORT = 'export';
 

@@ -83,6 +83,31 @@ class ProFeaturesTest extends TestCase
             ->assertStatus(402)->assertJsonPath('code', 'usage_limit_exceeded');
     }
 
+    public function test_key_words_word_reveal_tilt_and_wipe_need_pro_but_glow_styles_are_free(): void
+    {
+        Queue::fake();
+        [$user, $headers] = $this->userWithToken();
+        $export = function (array $style, ?array $override = null) use ($user, $headers) {
+            Export::query()->delete(); // Free renders one video at a time.
+            $project = $this->projectWithVideo($user, 'none');
+            $project->update(['settings' => ['editor' => ['version' => 2, 'style' => $style + ['animation' => 'none']]]]);
+            if ($override) {
+                $project->captions()->first()->update(['style_override' => $override]);
+            }
+
+            return $this->withHeaders($headers)->postJson("/api/projects/{$project->uuid}/exports", ['type' => 'mp4']);
+        };
+
+        $export(['preset' => 'neon', 'animation' => 'zoom'])->assertCreated();
+        $export(['preset' => 'goldglow'])->assertCreated();
+        $export(['preset' => 'keystack'])->assertStatus(402);
+        $export(['emphasis' => 'stack'])->assertStatus(402)->assertJsonFragment(['message' => 'Big key words are part of Pro. Turn off "Key word" in Styles, or upgrade to Pro.']);
+        $export([], ['emphasis' => 'keyword'])->assertStatus(402);
+        $export(['lineTransition' => 'reveal'])->assertStatus(402);
+        $export(['animation' => 'wipe'])->assertStatus(402)->assertJsonFragment(['message' => 'The Tilt and Wipe animations are part of Pro. Pick another animation, or upgrade to Pro.']);
+        $export([], ['animation' => 'tilt'])->assertStatus(402);
+    }
+
     public function test_editor_ai_tools_need_pro_but_singlish_typing_is_free(): void
     {
         [, $headers] = $this->userWithToken();

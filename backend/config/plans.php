@@ -17,6 +17,9 @@
 |   premium_styles     word-by-word highlight caption styles (Spotlight, Hormozi, Word Box, TikTok)
 |                      and the Pro presets in `premium_presets` (Cinema, YouTube)
 |   editor_ai          AI tools in the video editor (voice-over, clean-up, script writer…)
+|   server_ai_key      AI runs on the platform's GEMINI_API_KEY (billed by us), so no own key is
+|                      needed; AI voices on it are capped by `server_voice_characters_per_day`
+|                      (after that the user's own key is used, if they saved one)
 |   priority_support   priority WhatsApp support (everyone can message us; Pro is answered first)
 |
 | Prices are in config/billing.php. The pricing cards (frontend/src/config/pricing.ts) mirror this file.
@@ -27,13 +30,19 @@ return [
     'default' => env('DEFAULT_PLAN', 'free'),
 
     /** Caption animations that need `premium_styles` (the word-by-word highlight effects). */
-    'premium_animations' => ['karaoke', 'highlight'],
+    'premium_animations' => ['karaoke', 'highlight', 'tilt', 'wipe'],
+
+    /** Style effects that need `premium_styles`: style key => the values that are Pro (mirrored by frontend PRO_EFFECTS). */
+    'premium_effects' => [
+        'emphasis' => ['keyword', 'stack'],
+        'lineTransition' => ['reveal'],
+    ],
 
     /**
      * Built-in presets (keys in resources/captions/presets.json) that need `premium_styles` even
      * without a highlight animation. Free keeps 4 basic styles: Bold, Modern, Minimal, Classic.
      */
-    'premium_presets' => ['spotlight', 'hormozi', 'wordbox', 'tiktok', 'cinema', 'youtube'],
+    'premium_presets' => ['spotlight', 'hormozi', 'wordbox', 'tiktok', 'cinema', 'youtube', 'keystack', 'keypop', 'wordrise', 'sunsetwipe', 'cherrytilt', 'voltburst'],
 
     /**
      * Starting caption style of new projects on plans without `premium_styles` (a key in
@@ -53,6 +62,7 @@ return [
             'video_projects' => 5,
             'caption_minutes_per_month' => (int) env('FREE_CAPTION_MINUTES', 15),
             'ai_requests_per_day' => (int) env('FREE_AI_REQUESTS_PER_DAY', 10),
+            'server_voice_characters_per_day' => 0,
             'exports_per_month' => 50,
             'renders_per_month' => 5,
             'storage_mb' => (int) env('FREE_STORAGE_MB', 1024),
@@ -64,6 +74,7 @@ return [
                 'watermark' => true,
                 'premium_styles' => false,
                 'editor_ai' => false,
+                'server_ai_key' => false,
                 'priority_support' => false,
             ],
         ],
@@ -72,6 +83,7 @@ return [
             'video_projects' => 200,
             'caption_minutes_per_month' => (int) env('PRO_CAPTION_MINUTES', 600),
             'ai_requests_per_day' => 300,
+            'server_voice_characters_per_day' => (int) env('PRO_SERVER_VOICE_CHARS_PER_DAY', 20000),
             'exports_per_month' => null,
             'renders_per_month' => 300,
             'storage_mb' => (int) env('PRO_STORAGE_MB', 51200),
@@ -83,6 +95,7 @@ return [
                 'watermark' => false,
                 'premium_styles' => true,
                 'editor_ai' => true,
+                'server_ai_key' => true,
                 'priority_support' => true,
             ],
         ],
@@ -92,6 +105,7 @@ return [
             'video_projects' => null,
             'caption_minutes_per_month' => null,
             'ai_requests_per_day' => null,
+            'server_voice_characters_per_day' => null,
             'exports_per_month' => null,
             'renders_per_month' => null,
             'storage_mb' => null,
@@ -103,6 +117,7 @@ return [
                 'watermark' => false,
                 'premium_styles' => true,
                 'editor_ai' => true,
+                'server_ai_key' => true,
                 'priority_support' => true,
             ],
         ],

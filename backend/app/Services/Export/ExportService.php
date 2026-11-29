@@ -101,7 +101,7 @@ class ExportService
 
         $style = $this->styleFor($project, $template);
         $behindSubject = ! empty($style['behindSubject']);
-        $this->usage->ensureCanUseStyles($user, $this->animationsUsed($project, $style), $this->presetsUsed($project, $template), $behindSubject);
+        $this->usage->ensureCanUseStyles($user, $this->animationsUsed($project, $style), $this->presetsUsed($project, $template), $behindSubject, $this->premiumEffectsUsed($project, $style));
         if ($behindSubject && ! $this->subjectMasks->isReady($project)) {
             throw ValidationException::withMessages(['type' => 'The person in this video has not been found yet. Export again from the editor, which finds them first.']);
         }
@@ -201,6 +201,29 @@ class ExportService
             ->filter();
 
         return $overrides->push($style['animation'] ?? 'none')->unique()->values()->all();
+    }
+
+    /**
+     * Pro style effects (config plans.premium_effects) used by the style or any caption's override,
+     * as "key:value" (e.g. "emphasis:stack").
+     *
+     * @return list<string>
+     */
+    public function premiumEffectsUsed(Project $project, array $style): array
+    {
+        $styles = $project->captions()->whereNotNull('style_override')->pluck('style_override')
+            ->filter(fn ($o) => is_array($o))
+            ->push($style);
+        $used = [];
+        foreach (config('plans.premium_effects') as $key => $values) {
+            foreach ($styles as $s) {
+                if (is_string($s[$key] ?? null) && in_array($s[$key], $values, true)) {
+                    $used[] = "{$key}:{$s[$key]}";
+                }
+            }
+        }
+
+        return array_values(array_unique($used));
     }
 
     /**

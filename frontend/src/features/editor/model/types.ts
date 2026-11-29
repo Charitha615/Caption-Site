@@ -19,6 +19,9 @@ export type CaptionAnimation =
   | 'pop'
   | 'bounce'
   | 'slide'
+  | 'zoom'
+  | 'tilt'
+  | 'wipe'
   | 'typewriter'
   | 'karaoke'
   | 'highlight';
@@ -29,8 +32,14 @@ export type FontStyle = 'normal' | 'italic';
 
 export type TextTransform = 'none' | 'uppercase';
 
-/** How a whole caption line appears/disappears. 'cascade': words fade in first→last, fade out last→first. */
-export type LineTransition = 'none' | 'cascade';
+/**
+ * How a whole caption line appears/disappears. 'cascade': words fade in first→last, fade out last→first.
+ * 'reveal': each word appears as it is spoken and stays.
+ */
+export type LineTransition = 'none' | 'cascade' | 'reveal';
+
+/** Key word: the caption's main word drawn bigger in its own colour; 'stack' puts it on a line of its own. */
+export type Emphasis = 'none' | 'keyword' | 'stack';
 
 export type CanvasAspect = 'source' | '16:9' | '9:16' | '1:1' | '4:5';
 
@@ -102,6 +111,12 @@ export interface CaptionStyle {
 
   /** Pro: captions are drawn behind the person in the video (whole project). */
   behindSubject?: boolean;
+
+  /** Pro: the key word (longest word) of each caption, bigger and in `emphasisColor`. */
+  emphasis: Emphasis;
+  emphasisColor: string;
+  /** Size of the key word in % (100–250). */
+  emphasisScale: number;
 }
 
 export type CaptionStyleOverride = Partial<CaptionStyle>;

@@ -3,12 +3,17 @@
 namespace App\Services\AI;
 
 use App\Exceptions\AIKeyRequiredException;
+use App\Exceptions\UsageLimitExceededException;
 use App\Models\User;
+use App\Services\Usage\UsageService;
 
 /**
  * Chooses the AI provider for a user's request.
  *
  * - AI_PROVIDER=fake → the container's provider (sample captions; used by tests).
+ * - Plans with `server_ai_key` (Pro) → the **server key** (GEMINI_API_KEY, billed by the platform),
+ *   so they need no key of their own. AI voices on it are capped per day; past the cap the user's
+ *   own key is used if they saved one.
  * - Otherwise Gemini with the **user's own key** (Account & usage).
  * - Without a user key, the server key is used only if AI_ALLOW_SERVER_KEY=true;
  *   else AIKeyRequiredException asks the user to add one.
@@ -24,8 +29,20 @@ class AIProviderFactory
     public function canCaption(User $user): bool
     {
         return ! $this->usesUserKeys()
+            || $this->planIncludesAi($user)
             || $user->hasAiKey()
-            || (config('ai.allow_server_key') && ! empty(config('ai.gemini.api_key')));
+            || (config('ai.allow_server_key') && $this->hasServerKey());
+    }
+
+    /** The user's plan runs AI on the platform's key (Pro), and that key is set up. */
+    public function planIncludesAi(User $user): bool
+    {
+        return $user->aiIncludedWithPlan();
+    }
+
+    private function hasServerKey(): bool
+    {
+        return ! empty(config('ai.gemini.api_key'));
     }
 
     public function ensureCanCaption(User $user): void
@@ -97,9 +114,48 @@ class AIProviderFactory
         return $this->usesUserKeys() ? new GeminiSpeechSynthesizer($this->keyFor($user)[0]) : new FakeSpeechSynthesizer;
     }
 
-    /** @return array{0: string, 1: bool} */
-    private function keyFor(User $user): array
+    /**
+     * The synthesizer for `$characters` of AI voice, and whether it runs on the platform's key.
+     * Plans that include AI use the server key while the day's voice cap has room for this request;
+     * past it, the user's own key (if saved), else a 402 that says the cap is used up.
+     *
+     * @return array{0: SpeechSynthesizerInterface, 1: bool}
+     *
+     * @throws UsageLimitExceededException|AIKeyRequiredException
+     */
+    public function speechFor(User $user, int $characters): array
     {
+        $onServerKey = false;
+        if ($this->planIncludesAi($user)) {
+            $usage = app(UsageService::class);
+            $left = $usage->serverVoiceCharactersLeft($user);
+            $onServerKey = $left === null || $characters <= $left;
+            if (! $onServerKey && ! $user->hasAiKey()) {
+                throw new UsageLimitExceededException(
+                    'You have used today\'s '.number_format((int) $usage->limits($user)['server_voice_characters_per_day']).' AI voice characters'
+                    .($left > 0 ? ' (only '.number_format($left).' are left, and this needs '.number_format($characters).')' : '').'. '
+                    .'They reset at 5:30 AM Sri Lanka time. To keep going today, add your own Gemini API key in Account & usage.',
+                    'server_voice_characters_per_day',
+                );
+            }
+        }
+        if (! $this->usesUserKeys()) {
+            return [new FakeSpeechSynthesizer, $onServerKey];
+        }
+
+        return [new GeminiSpeechSynthesizer($onServerKey ? (string) config('ai.gemini.api_key') : $this->keyFor($user, allowPlanKey: false)[0]), $onServerKey];
+    }
+
+    /**
+     * The key for a request, and whether it is the user's own.
+     *
+     * @return array{0: string, 1: bool}
+     */
+    private function keyFor(User $user, bool $allowPlanKey = true): array
+    {
+        if ($allowPlanKey && $this->planIncludesAi($user)) {
+            return [(string) config('ai.gemini.api_key'), false];
+        }
         if ($user->hasAiKey()) {
             return [(string) $user->gemini_api_key, true];
         }

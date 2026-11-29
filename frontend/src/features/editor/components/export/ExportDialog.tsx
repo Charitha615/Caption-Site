@@ -12,7 +12,7 @@ import type { CreateExportPayload, ExportItem, ExportQuality, ExportResolution, 
 import { flush } from '../../services/autosave';
 import { Link } from 'react-router-dom';
 import { usePlan } from '../../../../hooks/usePlan';
-import { PRO_ANIMATIONS, PRO_PRESETS } from '../../../../config/pricing';
+import { usesProStyle } from '../../../../config/pricing';
 import { analyzeVideoSubject } from '../../../../utils/subjectMask';
 
 const RESOLUTIONS: Array<{ value: Exclude<ExportResolution, 'source'>; label: string; short: number }> = [
@@ -191,18 +191,8 @@ export function ExportDialog() {
   const captionCount = useCaptionStore((s) => s.captions.length);
   const plan = usePlan();
   const planMax = plan.features.max_export_height;
-  const usesProStyle = useCaptionStore(
-    (s) =>
-      PRO_ANIMATIONS.includes(s.style.animation) ||
-      !!s.style.behindSubject ||
-      (!!s.style.preset && PRO_PRESETS.includes(s.style.preset)) ||
-      s.captions.some(
-        (c) =>
-          (!!c.styleOverride?.animation && PRO_ANIMATIONS.includes(c.styleOverride.animation)) ||
-          (!!c.styleOverride?.preset && PRO_PRESETS.includes(c.styleOverride.preset)),
-      ),
-  );
-  const styleLocked = plan.known && !plan.features.premium_styles && usesProStyle;
+  const proStyle = useCaptionStore((s) => usesProStyle(s.style) || s.captions.some((c) => usesProStyle(c.styleOverride)));
+  const styleLocked = plan.known && !plan.features.premium_styles && proStyle;
   const proOnly = (short: number) => plan.known && short > planMax;
 
   const srcW = (!isLocalPreview && videoW) || projectW || 1920;

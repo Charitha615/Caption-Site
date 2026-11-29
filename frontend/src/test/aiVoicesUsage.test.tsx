@@ -30,4 +30,13 @@ describe('Plan & usage: AI voices', () => {
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
+
+  it('on Pro, shows the daily voice characters on the platform key instead of the free-tier note', () => {
+    render(<AiVoicesUsage voices={{ ...base, included: true, characters_today: 4500, characters_limit: 20000 }} now={now} />);
+
+    expect(screen.getByText('Voice characters today')).toBeInTheDocument();
+    expect(screen.getByText(`${(4500).toLocaleString()} of ${(20000).toLocaleString()}`)).toBeInTheDocument();
+    expect(screen.getByText(/no API key needed/i)).toBeInTheDocument();
+    expect(screen.queryByText(/free tier/i)).not.toBeInTheDocument();
+  });
 });

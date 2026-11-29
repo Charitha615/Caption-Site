@@ -27,6 +27,21 @@ export function cascadeWindows(count: number, start: number, end: number): Casca
   }));
 }
 
+/** Reveal line transition: seconds each word takes to fade in — keep equal to AssCaptionRenderer::REVEAL_FADE. */
+export const REVEAL_FADE = 0.12;
+
+/**
+ * "Reveal" line transition: each word fades in as it is spoken and stays until the caption ends.
+ * Mirrored by AssCaptionRenderer::revealWindows(). outEnd is one fade past the end, so
+ * cascadeOpacity() keeps the word fully visible right up to the end.
+ */
+export function revealWindows(words: Array<{ start: number }>, start: number, end: number): CascadeWindow[] {
+  return words.map((w) => {
+    const at = Math.max(start, Math.min(end, w.start));
+    return { inStart: at, inEnd: at + REVEAL_FADE, outStart: end, outEnd: end + REVEAL_FADE };
+  });
+}
+
 /** Opacity 0–1 of one word at time t. */
 export function cascadeOpacity(w: CascadeWindow, t: number): number {
   const span = w.inEnd - w.inStart;

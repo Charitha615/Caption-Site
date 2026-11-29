@@ -101,8 +101,10 @@ class AiKeyController extends Controller
     private function payload(User $user): array
     {
         return $user->aiKeyStatus() + [
-            'required' => $this->providers->usesUserKeys() && ! config('ai.allow_server_key'),
+            'required' => $this->providers->usesUserKeys() && ! config('ai.allow_server_key') && ! $this->providers->planIncludesAi($user),
             'can_caption' => $this->providers->canCaption($user),
+            // The plan's AI runs on the platform's key; the user's own key is optional (used for AI voices past the daily cap).
+            'included_with_plan' => $this->providers->planIncludesAi($user),
             'help_url' => config('ai.key_help_url'),
         ];
     }

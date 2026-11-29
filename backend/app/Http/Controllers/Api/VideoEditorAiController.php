@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\AIProviderException;
 use App\Exceptions\AIQuotaExceededException;
 use App\Http\Controllers\Controller;
 use App\Models\UsageRecord;
@@ -9,6 +10,7 @@ use App\Models\User;
 use App\Services\AI\AIProviderFactory;
 use App\Services\AI\GeminiSpeechSynthesizer;
 use App\Services\AI\SpeechPartTranscriber;
+use App\Services\AI\SpeechSynthesizerInterface;
 use App\Services\Usage\UsageService;
 use App\Support\AppLog;
 use App\Support\Wav;
@@ -174,22 +176,13 @@ class VideoEditorAiController extends Controller
             'voice' => ['required', 'string', 'regex:/^[A-Za-z0-9_\-]{1,80}$/'],
             'style' => ['nullable', 'string', 'max:120'],
         ]);
-        /** @var User $user */
-        $user = $request->user();
-        $this->usage->ensureCanUseEditorAi($user);
-        $synth = $this->providers->speechForUser($user);
-        $this->usage->ensureCanRequestAI($user);
-        try {
-            $wav = $synth->speak($validated['text'], $validated['voice'], (string) ($validated['style'] ?? ''));
-        } catch (AIQuotaExceededException $e) {
-            // Shown on Plan & usage until Google said to retry.
-            $this->usage->rememberVoiceLimit($user, $e->getMessage(), $e->retryAfterSeconds);
-            throw $e;
-        }
-        $this->usage->clearVoiceLimit($user);
-        $this->usage->record($user, UsageRecord::ACTION_AI_REQUEST, 1, 'requests', null, ['provider' => 'editor-speech', 'model' => $synth->model(), 'characters' => mb_strlen($validated['text'])]);
 
-        return response($wav, 200, ['Content-Type' => 'audio/wav', 'Cache-Control' => 'no-store']);
+        return $this->voice(
+            $request->user(),
+            'editor-speech',
+            mb_strlen($validated['text']),
+            fn (SpeechSynthesizerInterface $synth) => $synth->speak($validated['text'], $validated['voice'], (string) ($validated['style'] ?? '')),
+        );
     }
 
     /**
@@ -212,13 +205,44 @@ class VideoEditorAiController extends Controller
         if ($characters > 3000) {
             throw ValidationException::withMessages(['turns' => 'This conversation part is too long (at most 3000 characters).']);
         }
-        /** @var User $user */
-        $user = $request->user();
+
+        return $this->voice(
+            $request->user(),
+            'editor-dialogue',
+            $characters,
+            fn (SpeechSynthesizerInterface $synth) => $synth->speakDialogue($validated['speakers'], $validated['turns']),
+            ['speakers' => count($validated['speakers'])],
+        );
+    }
+
+    /**
+     * Makes an AI voice and answers with its WAV: checks the plan, picks the key (the platform's
+     * while the plan's daily voice cap has room, else the user's own) and records the usage.
+     *
+     * @param  callable(SpeechSynthesizerInterface): string  $speak
+     * @param  array<string, mixed>  $metadata
+     */
+    private function voice(User $user, string $provider, int $characters, callable $speak, array $metadata = []): Response
+    {
         $this->usage->ensureCanUseEditorAi($user);
-        $synth = $this->providers->speechForUser($user);
+        [$synth, $onServerKey] = $this->providers->speechFor($user, $characters);
         $this->usage->ensureCanRequestAI($user);
-        $wav = $synth->speakDialogue($validated['speakers'], $validated['turns']);
-        $this->usage->record($user, UsageRecord::ACTION_AI_REQUEST, 1, 'requests', null, ['provider' => 'editor-dialogue', 'model' => $synth->model(), 'characters' => $characters, 'speakers' => count($validated['speakers'])]);
+        try {
+            $wav = $speak($synth);
+        } catch (AIQuotaExceededException $e) {
+            if ($onServerKey) {
+                // Google's limit on the platform's key: not the user's to fix, and not about their key.
+                AppLog::error('ai.platform_voice_quota', ['user' => $user->id, 'error' => $e->getMessage()]);
+                throw new AIProviderException('AI voices are very busy right now. Please try again in a few minutes.');
+            }
+            // Shown on Plan & usage until Google said to retry.
+            $this->usage->rememberVoiceLimit($user, $e->getMessage(), $e->retryAfterSeconds);
+            throw $e;
+        }
+        if (! $onServerKey) {
+            $this->usage->clearVoiceLimit($user);
+        }
+        $this->usage->recordVoice($user, $provider, $synth->model(), $characters, $onServerKey, $metadata);
 
         return response($wav, 200, ['Content-Type' => 'audio/wav', 'Cache-Control' => 'no-store']);
     }

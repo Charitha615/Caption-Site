@@ -9,7 +9,7 @@ import { apiErrorMessage } from '../../../../services/exportService';
 import { sanitizeStyle } from '../../utils/captionStyle';
 import { applyPresetLook, BUILT_IN_PRESETS } from '../../model/presets';
 import { usePlan } from '../../../../hooks/usePlan';
-import { PRO_ANIMATIONS, PRO_PRESETS } from '../../../../config/pricing';
+import { usesProStyle } from '../../../../config/pricing';
 import { loadSubjectSegmenter } from '../../../../utils/subjectMask';
 import type { CaptionStyle } from '../../model/types';
 import { Segmented } from '../controls';
@@ -31,8 +31,12 @@ const BEHIND_LOOK: Partial<CaptionStyle> = {
   textAlign: 'center',
 };
 
-/** Thumbnails normalise text to ~15px so long samples fit, while keeping each preset's look. */
-const previewScale = (fontSize: number) => Math.min(0.3, 15 / Math.max(1, fontSize));
+/**
+ * Thumbnails normalise text to ~15px so long samples fit, while keeping each preset's look.
+ * A stacked key word makes three lines with one big one, so those are drawn smaller to fit the card.
+ */
+const previewScale = (style: CaptionStyle) =>
+  Math.min(0.3, 15 / Math.max(1, style.fontSize)) * (style.emphasis === 'stack' ? 0.7 : 1);
 
 const PresetCard = memo(function PresetCard({
   label,
@@ -62,7 +66,7 @@ const PresetCard = memo(function PresetCard({
           <CaptionBox
             caption={{ text: sample, start: 0, end: 1, language: 'mixed' }}
             style={previewStyle}
-            scale={previewScale(style.fontSize)}
+            scale={previewScale(style)}
             animate={false}
           />
         </div>
@@ -150,7 +154,7 @@ export const StylesPanel = memo(function StylesPanel() {
             sample={p.sample}
             style={applyPresetLook(style, p.key, p.look)}
             selected={currentPreset === p.key}
-            pro={proLocked && (PRO_ANIMATIONS.includes(p.look.animation) || PRO_PRESETS.includes(p.key))}
+            pro={proLocked && usesProStyle({ ...p.look, preset: p.key })}
             onApply={() => useCaptionStore.getState().applyPreset(p.key, target)}
           />
         ))}

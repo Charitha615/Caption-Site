@@ -46,6 +46,9 @@ export const DEFAULT_STYLE: CaptionStyle = {
   maxWidth: 80,
   animation: 'karaoke',
   behindSubject: false,
+  emphasis: 'none',
+  emphasisColor: '#B6FF3B',
+  emphasisScale: 160,
 };
 
 /** Only the "look" of a preset — never touches position, so applying a preset keeps the user's layout. */
@@ -93,6 +96,9 @@ export const ANIMATIONS: Array<{ id: CaptionStyle['animation']; label: string; d
   { id: 'pop', label: 'Pop', description: 'Springy scale-in for reels and shorts.', timed: false },
   { id: 'bounce', label: 'Bounce', description: 'Drops in with a bounce.', timed: false },
   { id: 'slide', label: 'Slide up', description: 'Rises softly into place.', timed: false },
+  { id: 'zoom', label: 'Zoom', description: 'Bursts in from big.', timed: false },
+  { id: 'tilt', label: 'Tilt', description: 'Turns into place from a slight tilt.', timed: false },
+  { id: 'wipe', label: 'Wipe', description: 'Revealed from left to right.', timed: false },
   { id: 'typewriter', label: 'Typewriter', description: 'Reveals letter by letter over the caption duration.', timed: true },
   { id: 'karaoke', label: 'Karaoke', description: 'Colours the word currently being spoken.', timed: true },
   { id: 'highlight', label: 'Word box', description: 'Draws a highlight box behind the spoken word.', timed: true },

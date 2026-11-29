@@ -55,6 +55,8 @@ export interface AiKeyStatus {
   required: boolean;
   /** Whether AI captioning can run for this user right now. */
   can_caption: boolean;
+  /** The plan (Pro) runs AI on the platform's key, so the user's own key is optional. */
+  included_with_plan?: boolean;
   help_url: string;
 }
 
@@ -88,6 +90,8 @@ export interface PlanFeatures {
   premium_styles: boolean;
   /** AI tools in the video editor (voice-over, translation, script writer, titles, highlights). */
   editor_ai: boolean;
+  /** AI runs on the platform's key: no own Google key needed. */
+  server_ai_key?: boolean;
   priority_support: boolean;
 }
 

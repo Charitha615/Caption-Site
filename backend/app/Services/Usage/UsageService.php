@@ -116,23 +116,63 @@ class UsageService
      * AI voice-overs made today, and whether Google's limit on the user's own Gemini key is
      * blocking them (remembered from the last refused request until Google said to retry).
      *
-     * @return array{used_today: int, free_daily_limit: int, limited_until: ?string, message: ?string}
+     * `included`: on a plan whose AI runs on the platform's key, with today's characters on it
+     * (`characters_limit` null = no cap).
+     *
+     * @return array{used_today: int, free_daily_limit: int, limited_until: ?string, message: ?string, included: bool, characters_today: int, characters_limit: ?int}
      */
     private function voiceSummary(User $user): array
     {
         $limit = $this->voiceLimit($user);
+        $included = $user->aiIncludedWithPlan();
 
         return [
             'used_today' => UsageRecord::query()
                 ->where('user_id', $user->id)
                 ->where('action', UsageRecord::ACTION_AI_REQUEST)
-                ->where('metadata->provider', 'editor-speech')
+                ->whereIn('metadata->provider', ['editor-speech', 'editor-dialogue'])
                 ->where('created_at', '>=', Carbon::now()->startOfDay())
                 ->count(),
             'free_daily_limit' => (int) config('ai.gemini.tts_free_daily_limit', 10),
             'limited_until' => $limit['until'] ?? null,
             'message' => $limit['message'] ?? null,
+            'included' => $included,
+            'characters_today' => $included ? $this->serverVoiceCharactersToday($user) : 0,
+            'characters_limit' => $included ? $this->limits($user)['server_voice_characters_per_day'] : null,
         ];
+    }
+
+    /** Characters of AI voice made on the platform's key today (since an admin reset, if later). */
+    public function serverVoiceCharactersToday(User $user): int
+    {
+        $start = Carbon::now()->startOfDay();
+        $resetAt = $user->usage_reset_at;
+
+        return (int) UsageRecord::query()
+            ->where('user_id', $user->id)
+            ->where('action', UsageRecord::ACTION_SERVER_VOICE)
+            ->where('created_at', '>=', $resetAt && $resetAt->greaterThan($start) ? $resetAt : $start)
+            ->sum('quantity');
+    }
+
+    /** Characters of AI voice the plan still allows on the platform's key today; null = no cap. */
+    public function serverVoiceCharactersLeft(User $user): ?int
+    {
+        $cap = $this->limits($user)['server_voice_characters_per_day'] ?? 0;
+
+        return $cap === null ? null : max(0, (int) $cap - $this->serverVoiceCharactersToday($user));
+    }
+
+    /**
+     * Records one AI voice request: an AI request, plus its characters toward the daily cap when it
+     * ran on the platform's key.
+     */
+    public function recordVoice(User $user, string $provider, ?string $model, int $characters, bool $onServerKey, array $metadata = []): void
+    {
+        $this->record($user, UsageRecord::ACTION_AI_REQUEST, 1, 'requests', null, ['provider' => $provider, 'model' => $model, 'characters' => $characters, 'key' => $onServerKey ? 'platform' : 'own'] + $metadata);
+        if ($onServerKey) {
+            $this->record($user, UsageRecord::ACTION_SERVER_VOICE, $characters, 'characters', null, ['provider' => $provider]);
+        }
     }
 
     /** @return array{until: string, message: string}|null */
@@ -233,7 +273,8 @@ class UsageService
      * @param  array<int, string>  $presets  built-in caption presets used by the export
      * @param  bool  $behindSubject  captions drawn behind the person
      */
-    public function ensureCanUseStyles(User $user, array $animations, array $presets = [], bool $behindSubject = false): void
+    /** @param  list<string>  $effects  Pro style effects in use, as "key:value" (ExportService::premiumEffectsUsed) */
+    public function ensureCanUseStyles(User $user, array $animations, array $presets = [], bool $behindSubject = false, array $effects = []): void
     {
         if ($user->hasFeature('premium_styles')) {
             return;
@@ -241,11 +282,20 @@ class UsageService
         if ($behindSubject) {
             throw new UsageLimitExceededException('Captions behind the person are part of Pro. Turn the effect off in Styles, or upgrade to Pro.', 'premium_styles');
         }
+        if (array_intersect($animations, ['tilt', 'wipe'])) {
+            throw new UsageLimitExceededException('The Tilt and Wipe animations are part of Pro. Pick another animation, or upgrade to Pro.', 'premium_styles');
+        }
         if (array_intersect($animations, config('plans.premium_animations'))) {
             throw new UsageLimitExceededException('Word-by-word highlight styles (Spotlight, Hormozi, Word Box, TikTok) are part of Pro. Pick another style, or upgrade to Pro.', 'premium_styles');
         }
+        if (array_filter($effects, fn ($e) => str_starts_with($e, 'emphasis:'))) {
+            throw new UsageLimitExceededException('Big key words are part of Pro. Turn off "Key word" in Styles, or upgrade to Pro.', 'premium_styles');
+        }
+        if ($effects !== []) {
+            throw new UsageLimitExceededException('Words appearing as they are spoken ("Word reveal") is part of Pro. Pick another line in / out, or upgrade to Pro.', 'premium_styles');
+        }
         if (array_intersect($presets, config('plans.premium_presets'))) {
-            throw new UsageLimitExceededException('This caption style is part of Pro. Free includes Bold, Modern, Minimal and Classic — pick one of those, or upgrade to Pro.', 'premium_styles');
+            throw new UsageLimitExceededException('This caption style is part of Pro. Free includes Bold, Modern, Minimal, Classic and the glow and pill styles — pick one of those, or upgrade to Pro.', 'premium_styles');
         }
     }
 

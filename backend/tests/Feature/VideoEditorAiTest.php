@@ -98,14 +98,14 @@ class VideoEditorAiTest extends TestCase
     {
         [, $headers] = $this->userWithToken(['plan' => 'pro', 'plan_expires_at' => now()->addMonth()]);
         config(['ai.gemini.tts_fallback_model' => '']);
-        $this->mock(AIProviderFactory::class, fn ($m) => $m->shouldReceive('speechForUser')->andReturnUsing(fn () => new GeminiSpeechSynthesizer('test-key', 'tts-main')));
+        $this->mock(AIProviderFactory::class, fn ($m) => $m->shouldReceive('speechFor')->andReturnUsing(fn () => [new GeminiSpeechSynthesizer('test-key', 'tts-main'), false]));
         Http::fake(['*/interactions' => Http::sequence()
             ->push(['error' => ['code' => 429, 'message' => 'Rate limit exceeded (limit: 10 requests per day on Free Tier). Please retry in 15m52s.']], 429)
             ->push(['output_audio' => ['data' => base64_encode(str_repeat("\1\0", 2400))]])]);
         $speak = fn () => $this->withHeaders($headers)->post('/api/video-editor/ai/speech', ['text' => 'Hello', 'voice' => 'Kore'], ['Accept' => 'application/json']);
         $voices = fn () => $this->withHeaders($headers)->getJson('/api/usage')->assertOk()->json('data.usage.ai_voices');
 
-        $this->assertSame(['used_today' => 0, 'free_daily_limit' => 10, 'limited_until' => null, 'message' => null], $voices());
+        $this->assertSame(['used_today' => 0, 'free_daily_limit' => 10, 'limited_until' => null, 'message' => null, 'included' => false, 'characters_today' => 0, 'characters_limit' => null], $voices());
 
         $speak()->assertStatus(502)->assertJsonPath('code', 'ai_provider_error');
         $limited = $voices();
@@ -114,7 +114,7 @@ class VideoEditorAiTest extends TestCase
 
         // Once a voice works again, the warning goes and the voice is counted.
         $speak()->assertOk();
-        $this->assertSame(['used_today' => 1, 'free_daily_limit' => 10, 'limited_until' => null, 'message' => null], $voices());
+        $this->assertSame(['used_today' => 1, 'free_daily_limit' => 10, 'limited_until' => null, 'message' => null, 'included' => false, 'characters_today' => 0, 'characters_limit' => null], $voices());
 
         // A remembered limit disappears by itself when its time has passed.
         app(UsageService::class)->rememberVoiceLimit(User::first(), 'Limited', 60);

@@ -96,21 +96,24 @@ export function captionBoxStyle(style: CaptionStyle, scale: number): React.CSSPr
     ['--cap-highlight' as string]: style.highlightColor,
     ['--cap-highlight-text' as string]: style.highlightTextColor,
     ['--cap-word-scale' as string]: String((style.activeWordScale ?? 100) / 100),
+    ['--cap-key-color' as string]: style.emphasisColor,
+    ['--cap-key-scale' as string]: String((style.emphasisScale ?? 100) / 100),
   };
 }
 
 const NUMERIC_KEYS: Array<keyof CaptionStyle> = [
   'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'outlineWidth', 'shadowOpacity', 'shadowBlur',
   'shadowOffsetX', 'shadowOffsetY', 'backgroundOpacity', 'borderRadius', 'padding', 'positionX', 'positionY', 'maxWidth',
-  'activeWordScale',
+  'activeWordScale', 'emphasisScale',
 ];
 
 const ENUMS: Record<string, string[]> = {
   fontStyle: ['normal', 'italic'],
   textAlign: ['left', 'center', 'right'],
-  animation: ['none', 'fade', 'pop', 'bounce', 'slide', 'typewriter', 'karaoke', 'highlight'],
+  animation: ['none', 'fade', 'pop', 'bounce', 'slide', 'zoom', 'tilt', 'wipe', 'typewriter', 'karaoke', 'highlight'],
   textTransform: ['none', 'uppercase'],
-  lineTransition: ['none', 'cascade'],
+  lineTransition: ['none', 'cascade', 'reveal'],
+  emphasis: ['none', 'keyword', 'stack'],
 };
 
 const LEGACY_PX_KEYS: Array<keyof CaptionStyle> = ['fontSize', 'outlineWidth', 'shadowBlur', 'shadowOffsetX', 'shadowOffsetY', 'borderRadius', 'padding'];
@@ -158,8 +161,9 @@ export function sanitizeStyle(raw: unknown, partial = false, legacy = false): Ca
     if (typeof out[key] === 'number') out[key] = Math.min(100, Math.max(0, out[key] as number));
   }
   if (typeof out.activeWordScale === 'number') out.activeWordScale = Math.min(150, Math.max(100, out.activeWordScale));
+  if (typeof out.emphasisScale === 'number') out.emphasisScale = Math.min(250, Math.max(100, out.emphasisScale));
 
-  for (const key of ['textColor', 'highlightColor', 'highlightTextColor', 'outlineColor', 'shadowColor', 'backgroundColor'] as const) {
+  for (const key of ['textColor', 'highlightColor', 'highlightTextColor', 'outlineColor', 'shadowColor', 'backgroundColor', 'emphasisColor'] as const) {
     const value = out[key];
     if (typeof value !== 'string') continue;
     if (value === 'transparent') {

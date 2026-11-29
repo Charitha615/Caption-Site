@@ -109,10 +109,17 @@ export const AiKeyCard: React.FC = () => {
         )}
       </div>
 
-      <p className="profile-card-sub">
-        Captions are generated with <strong>your own</strong> Google Gemini key, so usage is billed to your Google account.
-        {aiKey?.required && !aiKey.configured && ' You need to add one before uploading videos.'}
-      </p>
+      {aiKey?.included_with_plan ? (
+        <p className="profile-card-sub">
+          <strong>Not needed on your plan.</strong> Captions, AI voices and the other AI tools run on SinSub&rsquo;s own key.
+          Adding your own key is optional: it&rsquo;s used for AI voices after your daily voice allowance runs out.
+        </p>
+      ) : (
+        <p className="profile-card-sub">
+          Captions are generated with <strong>your own</strong> Google Gemini key, so usage is billed to your Google account.
+          {aiKey?.required && !aiKey.configured && ' You need to add one before uploading videos.'}
+        </p>
+      )}
 
       <ol className="aikey-steps">
         <li>

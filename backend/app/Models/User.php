@@ -197,6 +197,12 @@ class User extends Authenticatable
         return (bool) ($this->planFeatures()[$feature] ?? false);
     }
 
+    /** The plan's AI runs on the platform's Gemini key (Pro), and that key is set up. */
+    public function aiIncludedWithPlan(): bool
+    {
+        return $this->hasFeature('server_ai_key') && ! empty(config('ai.gemini.api_key'));
+    }
+
     /**
      * A key saved under a different APP_KEY (e.g. a database copied from another machine)
      * cannot be decrypted: treat it as "no key" so the user simply adds it again, instead

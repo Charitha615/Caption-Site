@@ -47,6 +47,10 @@ class CaptionStyleNormalizer
         'maxWidth' => 80,
         'animation' => 'karaoke',
         'behindSubject' => false,
+        // Key word: the caption's main word drawn bigger and in its own colour ('stack' = on its own line).
+        'emphasis' => 'none',
+        'emphasisColor' => '#B6FF3B',
+        'emphasisScale' => 160,
     ];
 
     /** [min, max] for numeric properties. */
@@ -67,6 +71,7 @@ class CaptionStyleNormalizer
         'positionY' => [0, 100],
         'maxWidth' => [10, 100],
         'activeWordScale' => [100, 150],
+        'emphasisScale' => [100, 250],
     ];
 
     public const ENUMS = [
@@ -77,12 +82,13 @@ class CaptionStyleNormalizer
             'mid-left', 'center', 'mid-right',
             'bottom-left', 'bottom-center', 'bottom-right',
         ],
-        'animation' => ['none', 'fade', 'pop', 'bounce', 'slide', 'typewriter', 'karaoke', 'highlight'],
+        'animation' => ['none', 'fade', 'pop', 'bounce', 'slide', 'zoom', 'tilt', 'wipe', 'typewriter', 'karaoke', 'highlight'],
         'textTransform' => ['none', 'uppercase'],
-        'lineTransition' => ['none', 'cascade'],
+        'lineTransition' => ['none', 'cascade', 'reveal'],
+        'emphasis' => ['none', 'keyword', 'stack'],
     ];
 
-    public const COLORS = ['textColor', 'highlightColor', 'highlightTextColor', 'outlineColor', 'shadowColor', 'backgroundColor'];
+    public const COLORS = ['textColor', 'highlightColor', 'highlightTextColor', 'outlineColor', 'shadowColor', 'backgroundColor', 'emphasisColor'];
 
     public const FONTS = ['englishFontFamily', 'fontFamily'];
 
