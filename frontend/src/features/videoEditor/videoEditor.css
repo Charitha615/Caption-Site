@@ -427,6 +427,16 @@
 
 /* AI voice-over: voice button, style / expression drop-downs and the speaker settings dialog */
 .ve-voice-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+.ve-position-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 132px; padding: 4px; border: 1px solid var(--ve-line); border-radius: 10px; aspect-ratio: 16 / 11; }
+.ve-position-grid button { display: flex; align-items: center; justify-content: center; padding: 0; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; }
+.ve-position-grid button:hover { border-color: var(--ve-line); }
+.ve-position-grid button.is-on { border-color: var(--ve-accent); background: color-mix(in srgb, var(--ve-accent) 18%, transparent); }
+.ve-position-grid button:focus-visible { outline: 2px solid var(--ve-accent); outline-offset: 1px; }
+/* A small "line of text" in the cell, pushed to the side its text is aligned to. */
+.ve-position-mark { display: block; width: 60%; height: 4px; border-radius: 2px; background: var(--ve-muted); }
+.ve-position-mark.is-left { margin-right: auto; margin-left: 4px; }
+.ve-position-mark.is-right { margin-left: auto; margin-right: 4px; }
+.ve-position-grid button.is-on .ve-position-mark { background: var(--ve-accent); }
 .ve-cast { display: flex; flex-direction: column; gap: 8px; }
 .ve-cast-row { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--ve-line); border-radius: 10px; }
 .ve-cast-head { display: flex; align-items: center; gap: 6px; }

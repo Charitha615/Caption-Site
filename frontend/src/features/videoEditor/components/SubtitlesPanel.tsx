@@ -37,11 +37,54 @@ const CAPTION_STYLES: { label: string; style: Partial<TextStyle> }[] = [
   { label: 'Behind me', style: { ...SUBTITLE_STYLE, captionMode: 'word', fontSize: 150, y: 0.32, font: 'impact', color: '#facc15', outline: true, background: null, behindSubject: true } },
 ];
 
-const POSITIONS = [
+/** Where subtitles sit: a row (height) and a column (side, with the text aligned to that side). */
+const POSITION_ROWS = [
   { label: 'Top', y: 0.12 },
   { label: 'Middle', y: 0.5 },
   { label: 'Bottom', y: 0.84 },
 ];
+const POSITION_COLUMNS: { label: string; x: number; align: TextStyle['align'] }[] = [
+  { label: 'left', x: 0.06, align: 'left' },
+  { label: 'centre', x: 0.5, align: 'center' },
+  { label: 'right', x: 0.94, align: 'right' },
+];
+
+/**
+ * 3 × 3 position picker for every line of a subtitles track (top / middle / bottom × left /
+ * centre / right), plus a slider to fine-tune the height.
+ */
+function SubtitlePosition({ style, onChange }: { style: TextStyle; onChange: (patch: Partial<TextStyle>) => void }) {
+  const align = style.align ?? 'center';
+  const x = style.x ?? 0.5;
+  return (
+    <div className="ve-field">
+      <span>Position <small>(all lines)</small></span>
+      <div className="ve-position-grid" role="group" aria-label="Subtitle position">
+        {POSITION_ROWS.map((row) => POSITION_COLUMNS.map((col) => {
+          const on = Math.abs(style.y - row.y) < 0.05 && align === col.align && Math.abs(x - col.x) < 0.05;
+          const label = row.label === 'Middle' && col.align === 'center' ? 'Centre' : `${row.label} ${col.label}`;
+          return (
+            <button
+              key={label}
+              type="button"
+              className={on ? 'is-on' : ''}
+              aria-pressed={on}
+              aria-label={label}
+              title={label}
+              onClick={() => onChange({ y: row.y, x: col.x, align: col.align })}
+            >
+              <span className={`ve-position-mark is-${col.align}`} aria-hidden="true" />
+            </button>
+          );
+        }))}
+      </div>
+      <label className="ve-field">
+        <span>Up / down <b>{Math.round(style.y * 100)}%</b></span>
+        <input type="range" min={5} max={95} value={Math.round(style.y * 100)} onChange={(e) => onChange({ y: Number(e.target.value) / 100 })} aria-label="Subtitle height" />
+      </label>
+    </div>
+  );
+}
 
 function useToastError() {
   const addToast = useToastStore((s) => s.addToast);
@@ -299,14 +342,7 @@ export function SubtitlesPanel() {
             <span>Behind the person</span>
             {behindLocked && <span className="ve-pro-badge">Pro</span>}
           </label>
-          <div className="ve-field">
-            <span>Position</span>
-            <div className="ve-chips">
-              {POSITIONS.map((p) => (
-                <button key={p.label} type="button" className={first && Math.abs(first.y - p.y) < 0.05 ? 'is-on' : ''} onClick={() => styleSubtitles({ y: p.y }, active.id)}>{p.label}</button>
-              ))}
-            </div>
-          </div>
+          {first && <SubtitlePosition style={first} onChange={(patch) => styleSubtitles(patch, active.id)} />}
           {first && (
             <label className="ve-field">
               <span>Size <b>{first.fontSize}</b></span>
