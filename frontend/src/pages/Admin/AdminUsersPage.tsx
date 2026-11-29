@@ -11,6 +11,7 @@ import { Modal } from '../../components/Modal/Modal';
 import { ConfirmDialog } from '../../components/ConfirmDialog/ConfirmDialog';
 import { formatDate, formatTimeAgo } from '../../utils/formatters';
 import './AdminReviewsPage.css';
+import { BlockedDomains } from '../../features/admin/BlockedDomains';
 
 const PLAN_BADGE: Record<string, 'gray' | 'orange' | 'purple'> = { free: 'gray', pro: 'orange', unlimited: 'purple' };
 
@@ -285,6 +286,8 @@ export const AdminUsersPage: React.FC = () => {
           </div>
         )}
       </Modal>
+
+      <BlockedDomains />
 
       <ConfirmDialog
         isOpen={confirm !== null}

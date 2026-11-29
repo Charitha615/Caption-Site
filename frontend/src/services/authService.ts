@@ -10,6 +10,12 @@ export const authService = {
     return res.data.data;
   },
 
+  /** Checks an email on the sign-up page: temp mail, a domain that can't receive email, or already used. */
+  async checkEmail(email: string): Promise<{ status: 'ok' | 'invalid' | 'disposable' | 'no_mail_server' | 'taken'; message: string | null }> {
+    const res = await apiClient.post<ApiResponse<{ status: 'ok' | 'invalid' | 'disposable' | 'no_mail_server' | 'taken'; message: string | null }>>('/auth/check-email', { email }, { silent: true });
+    return res.data.data;
+  },
+
   async login(credentials: LoginCredentials): Promise<AuthResponseData> {
     const res = await apiClient.post<ApiResponse<AuthResponseData>>('/auth/login', { ...credentials, device_id: deviceId() });
     return res.data.data;

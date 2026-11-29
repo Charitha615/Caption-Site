@@ -9,6 +9,9 @@ import { passwordProblem } from '../../utils/validation';
 import { FancyButton } from '../../components/ui/FancyButton/FancyButton';
 import { AuthCheckbox, AuthDivider, AuthField, AuthHeader, GoogleIcon, PasswordField, SocialButton } from '../../components/ui/AuthForm/AuthForm';
 import { useGoogleSignIn } from '../../features/auth/useGoogleSignIn';
+import { authService } from '../../services/authService';
+
+const LOOKS_LIKE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export const RegisterPage: React.FC = () => {
   useDocumentTitle('Create account');
@@ -24,6 +27,25 @@ export const RegisterPage: React.FC = () => {
   const [whatsappOptIn, setWhatsappOptIn] = useState(true);
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
+  /** The email as checked when the person left the field (temp mail, typo'd domain, already used). */
+  const [emailCheck, setEmailCheck] = useState<{ email: string; status: string; message: string | null } | null>(null);
+  const [checkingEmail, setCheckingEmail] = useState(false);
+  const checkedNow = emailCheck && emailCheck.email === email.trim().toLowerCase() ? emailCheck : null;
+  const emailProblem = checkedNow && checkedNow.status !== 'ok' ? checkedNow.message : null;
+
+  const checkEmail = async () => {
+    const value = email.trim().toLowerCase();
+    if (!value || !LOOKS_LIKE_EMAIL.test(value) || emailCheck?.email === value) return;
+    setCheckingEmail(true);
+    try {
+      const result = await authService.checkEmail(value);
+      setEmailCheck({ email: value, ...result });
+    } catch {
+      setEmailCheck(null); // the server checks again when the form is sent
+    } finally {
+      setCheckingEmail(false);
+    }
+  };
 
   const [params] = useSearchParams();
   // "Get Pro" sends people here with ?next=/billing.
@@ -37,7 +59,7 @@ export const RegisterPage: React.FC = () => {
     e.preventDefault();
     setTouched(true);
     setError(null);
-    if (!name.trim() || !email.trim() || pwProblem || mismatch || !password) return;
+    if (!name.trim() || !email.trim() || pwProblem || mismatch || !password || emailProblem) return;
     try {
       await register({ name: name.trim(), email: email.trim(), password, ...(whatsapp.trim() ? { whatsapp_number: whatsapp.trim(), whatsapp_opt_in: whatsappOptIn } : {}) });
       goToDashboard();
@@ -74,7 +96,14 @@ export const RegisterPage: React.FC = () => {
           placeholder="name@example.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          error={fieldError(error, 'email') ?? (touched && !email.trim() ? 'Please enter your email.' : undefined)}
+          onBlur={() => void checkEmail()}
+          error={
+            fieldError(error, 'email')
+            ?? emailProblem
+            ?? (touched && !email.trim() ? 'Please enter your email.' : undefined)
+          }
+          hint={checkingEmail ? 'Checking your email…' : checkedNow?.status === 'ok' ? '✓ Looks good' : undefined}
+          labelAside={checkedNow?.status === 'taken' ? <Link to="/login" className="auth-link">Sign in</Link> : undefined}
           required
         />
         <PasswordField

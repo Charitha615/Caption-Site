@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
-const auth = vi.hoisted(() => ({ login: vi.fn(), register: vi.fn(), logout: vi.fn(), getMe: vi.fn(), google: vi.fn() }));
+const auth = vi.hoisted(() => ({ login: vi.fn(), register: vi.fn(), logout: vi.fn(), getMe: vi.fn(), google: vi.fn(), checkEmail: vi.fn().mockResolvedValue({ status: 'ok', message: null }) }));
 const googleAuth = vi.hoisted(() => ({ requestGoogleAccessToken: vi.fn(), enabled: true }));
 vi.mock('../services/googleAuth', () => {
   class GoogleSignInCancelled extends Error {}
@@ -94,6 +94,29 @@ describe('authentication', () => {
 
     expect(screen.getByText('Use both letters and numbers.')).toBeInTheDocument();
     expect(auth.register).not.toHaveBeenCalled();
+  });
+
+  it('checks the email as soon as the person leaves the field', async () => {
+    auth.checkEmail.mockImplementation(async (email: string) => email.endsWith('@epaiy.com')
+      ? { status: 'disposable', message: 'Temporary or disposable email addresses can’t be used. Please use your own email, or continue with Google.' }
+      : { status: 'ok', message: null });
+    renderAt('/register', <RegisterPage />);
+
+    await userEvent.type(screen.getByLabelText(/full name/i), 'Kasun');
+    await userEvent.type(screen.getByLabelText(/^email$/i), 'yeyal81514@epaiy.com');
+    await userEvent.click(screen.getByLabelText(/^password/i)); // moves to the next field
+    expect(await screen.findByText(/disposable email addresses can’t be used/i)).toBeInTheDocument();
+    expect(auth.checkEmail).toHaveBeenCalledWith('yeyal81514@epaiy.com');
+
+    await userEvent.type(screen.getByLabelText(/^password/i), 'abcdef12');
+    await userEvent.type(screen.getByLabelText(/confirm password/i), 'abcdef12');
+    await userEvent.click(screen.getByRole('button', { name: /create account/i }));
+    expect(auth.register).not.toHaveBeenCalled();
+
+    await userEvent.clear(screen.getByLabelText(/^email$/i));
+    await userEvent.type(screen.getByLabelText(/^email$/i), 'kasun@company.lk');
+    await userEvent.tab();
+    expect(await screen.findByText('✓ Looks good')).toBeInTheDocument();
   });
 
   it('registers and lands on the dashboard', async () => {

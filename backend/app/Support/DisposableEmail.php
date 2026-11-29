@@ -45,6 +45,19 @@ class DisposableEmail
         return false;
     }
 
+    /** Listed in DISPOSABLE_EMAILS_ALLOW (or a subdomain of one): never treated as temp mail. */
+    public static function isAllowed(string $domain): bool
+    {
+        $domain = mb_strtolower(trim($domain, '. '), 'UTF-8');
+        foreach (array_map('strtolower', (array) config('auth.disposable_emails.allow', [])) as $allowed) {
+            if ($domain === $allowed || str_ends_with($domain, '.'.$allowed)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * Domains from list text: one per line, comments (#) and blank lines skipped.
      *

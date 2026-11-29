@@ -29,6 +29,8 @@
         <env name="FILESYSTEM_DISK" value="local" force="true"/>
         <env name="EXPORT_DISK" value="local" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
+        <env name="DISPOSABLE_EMAILS_CHECK_DNS" value="false" force="true"/>
+        <env name="DISPOSABLE_EMAILS_LIVE_CHECK" value="false" force="true"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>

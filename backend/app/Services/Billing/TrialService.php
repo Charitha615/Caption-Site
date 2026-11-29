@@ -5,9 +5,9 @@ namespace App\Services\Billing;
 use App\Models\Payment;
 use App\Models\User;
 use App\Notifications\InApp\TrialStarted;
+use App\Services\Auth\EmailDomainChecker;
 use App\Services\Usage\UsageService;
 use App\Support\AppLog;
-use App\Support\DisposableEmail;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -59,7 +59,7 @@ class TrialService
         if ($user->payments()->where('status', Payment::STATUS_APPROVED)->exists()) {
             return 'The free trial is for people new to Pro.';
         }
-        if (DisposableEmail::isDisposable($user->email)) {
+        if (app(EmailDomainChecker::class)->check($user->email) === EmailDomainChecker::DISPOSABLE) {
             return 'The free trial needs your own email address, not a temporary one.';
         }
         if (DB::table('trial_claims')->where('email_hash', self::emailHash($user->email))->exists()) {

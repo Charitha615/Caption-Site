@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AccountController;
+use App\Http\Controllers\Api\AdminEmailDomainController;
 use App\Http\Controllers\Api\AdminMarketingLinkController;
 use App\Http\Controllers\Api\AdminMessageController;
 use App\Http\Controllers\Api\AdminPaymentController;
@@ -58,6 +59,7 @@ Route::get('/reviews', [ReviewController::class, 'index'])->middleware('throttle
 
 Route::prefix('auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:register');
+    Route::post('/check-email', [AuthController::class, 'checkEmail'])->middleware('throttle:30,1');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
     Route::post('/google', [AuthController::class, 'google'])->middleware('throttle:login');
     Route::post('/forgot-password', [PasswordResetController::class, 'sendLink'])->middleware('throttle:password-reset');
@@ -112,6 +114,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/users/{user:uuid}/usage-reset', [AdminUserController::class, 'resetUsage']);
         Route::post('/users/{user:uuid}/sign-out', [AdminUserController::class, 'signOutEverywhere']);
         Route::delete('/users/{user:uuid}/projects', [AdminUserController::class, 'deleteProjects']);
+        Route::get('/email-domains', [AdminEmailDomainController::class, 'index']);
+        Route::post('/email-domains', [AdminEmailDomainController::class, 'store']);
+        Route::delete('/email-domains/{domain}', [AdminEmailDomainController::class, 'destroy']);
     });
 
     // Problem reports from the editors.

@@ -10,6 +10,8 @@ use App\Http\Requests\Auth\GoogleLoginRequest;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Resources\UserResource;
+use App\Models\User;
+use App\Services\Auth\EmailDomainChecker;
 use App\Services\Auth\GoogleTokenVerifier;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -23,6 +25,27 @@ class AuthController extends Controller
         protected RegisterUserAction $registerAction,
         protected LoginUserAction $loginAction,
     ) {}
+
+    /**
+     * Checks an email on the sign-up page as soon as it is typed (before the whole form is sent):
+     * temp mail, a domain that can't receive email, or an address that already has an account.
+     */
+    public function checkEmail(Request $request, EmailDomainChecker $checker): JsonResponse
+    {
+        $email = mb_strtolower(trim((string) $request->validate(['email' => ['required', 'string', 'max:255']])['email']));
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            return $this->successResponse(['status' => 'invalid', 'message' => 'Please enter a valid email address.'], 'Email checked');
+        }
+        $result = config('auth.disposable_emails.block_signup', true) ? $checker->check($email) : EmailDomainChecker::OK;
+        if ($result !== EmailDomainChecker::OK) {
+            return $this->successResponse(['status' => $result, 'message' => $checker->message($result)], 'Email checked');
+        }
+        if (User::where('email', $email)->exists()) {
+            return $this->successResponse(['status' => 'taken', 'message' => 'This email already has an account. Sign in instead.'], 'Email checked');
+        }
+
+        return $this->successResponse(['status' => 'ok', 'message' => null], 'Email checked');
+    }
 
     /**
      * Register a new user account.

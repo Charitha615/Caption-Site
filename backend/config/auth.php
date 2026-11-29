@@ -21,6 +21,11 @@ return [
         // Comma-separated domains to block as well, and listed domains to let through.
         'extra' => array_values(array_filter(array_map('trim', explode(',', (string) env('DISPOSABLE_EMAILS_EXTRA', ''))))),
         'allow' => array_values(array_filter(array_map('trim', explode(',', (string) env('DISPOSABLE_EMAILS_ALLOW', ''))))),
+        // The domain must be able to receive email (DNS), and unknown domains are looked up live
+        // (only "check@domain" is sent). Off in tests.
+        'check_dns' => (bool) env('DISPOSABLE_EMAILS_CHECK_DNS', true),
+        'live_check' => (bool) env('DISPOSABLE_EMAILS_LIVE_CHECK', true),
+        'live_check_url' => env('DISPOSABLE_EMAILS_LIVE_CHECK_URL', 'https://disposable.debounce.io/'),
     ],
 
     /*
