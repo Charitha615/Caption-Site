@@ -7,7 +7,6 @@ use App\Exceptions\AIQuotaExceededException;
 use App\Support\AppLog;
 use App\Support\Wav;
 use Illuminate\Http\Client\PendingRequest;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -315,8 +314,6 @@ class GeminiSpeechSynthesizer implements SpeechSynthesizerInterface
         return Http::acceptJson()
             ->withHeaders(['x-goog-api-key' => $this->apiKey])
             // Busy or short-term limits are retried; a used-up daily quota is not (it would only fail again).
-            ->retry(2, fn (int $attempt) => $attempt * 3000, fn ($e) => $e instanceof RequestException
-                && in_array($e->response->status(), [429, 500, 503], true)
-                && ! ($e->response->status() === 429 && self::isDailyLimit((string) $e->response->json('error.message'))), throw: false);
+            ->retry(2, fn (int $attempt) => $attempt * 3000, fn ($e) => GeminiQuota::shouldRetry($e), throw: false);
     }
 }

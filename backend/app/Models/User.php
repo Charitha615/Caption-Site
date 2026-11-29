@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Notifications\ResetPasswordNotification;
+use App\Services\AI\GeminiQuota;
 use App\Support\AppLog;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -36,6 +37,7 @@ class User extends Authenticatable
         'password',
         'remember_token',
         'gemini_api_key',
+        'gemini_key_hash',
     ];
 
     public const AI_KEY_UNVERIFIED = 'unverified';
@@ -43,6 +45,12 @@ class User extends Authenticatable
     public const AI_KEY_VALID = 'valid';
 
     public const AI_KEY_INVALID = 'invalid';
+
+    /** The own key's project is on Google's free tier (a 429 named a "-FreeTier" quota, or the Verify probe). */
+    public const AI_KEY_TIER_FREE = 'free';
+
+    /** The own key's project has billing on (the Verify probe reached a model with no free tier). */
+    public const AI_KEY_TIER_PAID = 'paid';
 
     protected $attributes = [
         'role' => 'user',
@@ -57,6 +65,20 @@ class User extends Authenticatable
                 $user->uuid = (string) Str::uuid();
             }
         });
+
+        // A new or removed key: remember its hash (to match Gemini's answers to the user) and
+        // forget what was known about the old key's tier.
+        static::saving(function (User $user) {
+            if (! $user->isDirty('gemini_api_key')) {
+                return;
+            }
+            $key = $user->hasAiKey() ? (string) $user->gemini_api_key : '';
+            $user->gemini_key_hash = $key !== '' ? GeminiQuota::hashKey($key) : null;
+            if (! $user->isDirty('gemini_key_tier')) {
+                $user->gemini_key_tier = null;
+                $user->gemini_key_tier_checked_at = null;
+            }
+        });
     }
 
     protected function casts(): array
@@ -67,6 +89,7 @@ class User extends Authenticatable
             // Encrypted at rest with APP_KEY. Never serialised (see $hidden).
             'gemini_api_key' => 'encrypted',
             'gemini_key_checked_at' => 'datetime',
+            'gemini_key_tier_checked_at' => 'datetime',
             'plan_started_at' => 'datetime',
             'trial_started_at' => 'datetime',
             'plan_expires_at' => 'datetime',
@@ -248,6 +271,8 @@ class User extends Authenticatable
             'hint' => $this->hasAiKey() ? $this->gemini_key_hint : null,
             'status' => $this->hasAiKey() ? ($this->gemini_key_status ?: self::AI_KEY_UNVERIFIED) : null,
             'checked_at' => $this->gemini_key_checked_at?->toISOString(),
+            // free | paid | null (not known yet — limits treat it like free)
+            'tier' => $this->hasAiKey() ? $this->gemini_key_tier : null,
         ];
     }
 

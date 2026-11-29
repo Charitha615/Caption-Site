@@ -8,7 +8,6 @@ use App\Support\AudioMime;
 use GuzzleHttp\Psr7\Utils;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
@@ -185,7 +184,7 @@ class GeminiAIProvider implements AIProviderInterface
                 3,
                 fn (int $attempt) => [3000, 8000, 15000][$attempt - 1] ?? 15000,
                 fn (\Throwable $e) => ($e instanceof ConnectionException && ! self::isTimeout($e))
-                    || ($e instanceof RequestException && in_array($e->response->status(), self::RETRYABLE, true)),
+                    || GeminiQuota::shouldRetry($e, self::RETRYABLE),
                 throw: false,
             );
     }

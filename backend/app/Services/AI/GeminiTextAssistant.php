@@ -4,7 +4,6 @@ namespace App\Services\AI;
 
 use App\Exceptions\AIProviderException;
 use App\Support\AppLog;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 
 /** Writing help with the Gemini text model (and its fallbacks when it is busy). */
@@ -134,7 +133,7 @@ class GeminiTextAssistant implements TextAssistantInterface
                 $response = Http::acceptJson()
                     ->withHeaders(['x-goog-api-key' => $this->apiKey])
                     ->timeout((int) config('ai.gemini.cleanup_timeout', 45) + 30)
-                    ->retry(2, fn (int $attempt) => $attempt * 3000, fn ($e) => $e instanceof RequestException && in_array($e->response->status(), [429, 500, 503], true), throw: false)
+                    ->retry(2, fn (int $attempt) => $attempt * 3000, fn ($e) => GeminiQuota::shouldRetry($e), throw: false)
                     ->post("{$this->baseUrl}/models/{$model}:generateContent", [
                         'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
                         'generationConfig' => [

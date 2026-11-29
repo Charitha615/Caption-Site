@@ -70,6 +70,8 @@ class VideoEditorAiController extends Controller
 
             $this->providers->ensureCanCaption($user);
             $this->usage->ensureCaptionMinutesRemain($user, $speech);
+            $economy = $this->usage->economyCaptions($user);
+            $this->usage->ensureCanRequestAI($user, $economy ? 1 : 2);
 
             $stats = [];
             $done = $transcriber->transcribe(
@@ -81,6 +83,7 @@ class VideoEditorAiController extends Controller
                 ['path' => $path, 'duration' => $duration],
                 $validated['language'],
                 (int) $validated['part'],
+                review: ! $economy,
                 stats: $stats,
             );
             $this->usage->record($user, UsageRecord::ACTION_CAPTION_GENERATION, $speech, 'seconds', null, ['source' => 'video-editor', 'part' => (int) $validated['part']]);
@@ -226,7 +229,8 @@ class VideoEditorAiController extends Controller
     {
         $this->usage->ensureCanUseEditorAi($user);
         [$synth, $onServerKey] = $this->providers->speechFor($user, $characters);
-        $this->usage->ensureCanRequestAI($user);
+        // On the user's own key with billing on, Google bills them: no daily cap of ours.
+        $this->usage->ensureCanRequestAI($user, 1, $onServerKey ? UsageService::KEY_PLATFORM : $this->usage->ownKeySource($user));
         try {
             $wav = $speak($synth);
         } catch (AIQuotaExceededException $e) {

@@ -4,7 +4,6 @@ namespace App\Services\AI;
 
 use App\Support\AppLog;
 use App\Support\AudioMime;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
@@ -150,7 +149,7 @@ PROMPT;
                 $response = Http::acceptJson()
                     ->withHeaders(['x-goog-api-key' => $this->apiKey])
                     ->timeout($timeout)
-                    ->retry(2, fn (int $attempt) => $attempt * 3000, fn ($e) => $e instanceof RequestException && in_array($e->response->status(), [429, 500, 503], true), throw: false)
+                    ->retry(2, fn (int $attempt) => $attempt * 3000, fn ($e) => GeminiQuota::shouldRetry($e), throw: false)
                     ->post("{$this->baseUrl}/models/{$model}:generateContent", [
                         'contents' => [['role' => 'user', 'parts' => $parts]],
                         'generationConfig' => [

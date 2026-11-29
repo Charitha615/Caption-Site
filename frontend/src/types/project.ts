@@ -145,6 +145,20 @@ export interface UsageSummary {
   trial?: { days: number; eligible: boolean; active: boolean; used: boolean; ends_at: string | null };
   /** AI voice-overs, made with the user's own Gemini key; missing on older servers. */
   ai_voices?: AiVoicesUsage;
+  /** Whose Gemini key runs the AI, and today's limits that follow from it; missing on older servers. */
+  ai_key?: AiKeyUsage;
+}
+
+export interface AiKeyUsage {
+  /** platform = SinSub's key (plan limits); own_paid = own key with billing (no daily AI cap); own_free = own key on Google's free tier or not known yet. */
+  source: 'platform' | 'own_paid' | 'own_free' | 'none';
+  tier: 'free' | 'paid' | null;
+  /** Captions use one AI call per part (no extra text pass) to fit Google's free tier. */
+  economy: boolean;
+  /** Captioning today on a free-tier key; `limit` null when there is no daily cap. */
+  caption_minutes_today: UsageMeter;
+  /** When Google's day ends (midnight Pacific) on an own key; null on SinSub's key. */
+  resets_at: string | null;
 }
 
 export interface AiVoicesUsage {

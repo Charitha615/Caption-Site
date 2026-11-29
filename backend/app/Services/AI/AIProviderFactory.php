@@ -92,10 +92,13 @@ class AIProviderFactory
         return new OpenAICaptionCorrector($key);
     }
 
-    /** Prompted Flash transcription that keeps English words in English letters, or null when off / not Gemini. */
+    /**
+     * Prompted Flash transcription that keeps English words in English letters, or null when off,
+     * not Gemini, or the user's free-tier key is captioning in economy mode (one call per part).
+     */
     public function mixedTranscriberForUser(User $user): ?GeminiMixedTranscriber
     {
-        if (! $this->usesUserKeys() || ! config('ai.gemini.mixed_transcription', true)) {
+        if (! $this->usesUserKeys() || ! config('ai.gemini.mixed_transcription', true) || app(UsageService::class)->economyCaptions($user)) {
             return null;
         }
 

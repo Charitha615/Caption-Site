@@ -51,6 +51,8 @@ export interface AiKeyStatus {
   hint: string | null;
   status: 'valid' | 'unverified' | 'invalid' | null;
   checked_at: string | null;
+  /** Google billing on the key's project: 'free' tier, 'paid', or null (not known yet; limited like free). */
+  tier?: 'free' | 'paid' | null;
   /** Users must add their own key (no server fallback). */
   required: boolean;
   /** Whether AI captioning can run for this user right now. */

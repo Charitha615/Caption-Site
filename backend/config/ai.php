@@ -24,6 +24,22 @@ return [
 
     'allow_server_key' => (bool) env('AI_ALLOW_SERVER_KEY', false),
 
+    /*
+     | Users' own keys on Google's FREE tier (or not known yet). Google allows only a few calls a
+     | day per model there (about 20 on Flash models), and resets at midnight Pacific time.
+     | A key with billing on ("paid", see GeminiKeyVerifier::detectTier) has no daily AI cap of
+     | ours — Google bills its owner — while the plan's monthly limits still apply.
+     |
+     | economy: one Gemini call per ~30 s audio part instead of two (the transcription is used as
+     |   heard; the Flash mixed-script pass and the listening review are skipped), so a free key
+     |   captions about twice as much before Google says no.
+     | caption_minutes_per_day: captioning on such a key per Google day (null = no cap).
+     */
+    'free_key' => [
+        'economy' => (bool) env('AI_FREE_KEY_ECONOMY', true),
+        'caption_minutes_per_day' => env('AI_FREE_KEY_CAPTION_MINUTES_PER_DAY', 5) === null ? null : (int) env('AI_FREE_KEY_CAPTION_MINUTES_PER_DAY', 5),
+    ],
+
     // Where users create a key (linked from the Account page).
     'key_help_url' => 'https://aistudio.google.com/app/api-keys',
 
@@ -68,6 +84,10 @@ return [
         'tts_fallback_model' => env('GEMINI_TTS_FALLBACK_MODEL', 'gemini-3.8-flash-lite-tts'),
         // Google's free-tier allowance of AI voices per day for each speech model (shown on Plan & usage).
         'tts_free_daily_limit' => (int) env('GEMINI_TTS_FREE_DAILY_LIMIT', 10),
+        // Verify sends one tiny request to this model, which has no free-tier quota: a free-tier key is
+        // refused with a "-FreeTier" 429 (limit 0), a key with billing gets an answer (a fraction of a
+        // cent on its owner's bill). Empty = don't probe; the tier is then learnt from the first 429.
+        'tier_probe_model' => env('GEMINI_TIER_PROBE_MODEL', 'gemini-pro-latest'),
         'base_url' => env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta'),
         'upload_url' => env('GEMINI_UPLOAD_URL', 'https://generativelanguage.googleapis.com/upload/v1beta'),
         // Seconds to wait for one model's answer. A 2–3 minute video normally takes well under a minute; overloads are retried by the job.

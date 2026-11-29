@@ -23,6 +23,7 @@
         <env name="AI_PROVIDER" value="fake" force="true"/>
         <env name="GEMINI_API_KEY" value="" force="true"/>
         <env name="OPENAI_API_KEY" value="" force="true"/>
+        <env name="GEMINI_TIER_PROBE_MODEL" value="" force="true"/>
         <env name="LOG_STRUCTURED_CHANNEL" value="discard" force="true"/>
         <env name="LOG_CHANNEL" value="discard" force="true"/>
         <env name="MEDIA_DISK" value="local" force="true"/>

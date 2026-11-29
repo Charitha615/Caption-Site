@@ -2,6 +2,7 @@
 
 namespace App\Services\AI;
 
+use App\Models\User;
 use App\Support\AppLog;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -72,6 +73,44 @@ class GeminiKeyVerifier
         return $ok
             ? "Speech will be transcribed with {$model}."
             : "This key can't use {$model} yet, so speech will be transcribed with ".config('ai.gemini.model').' instead.';
+    }
+
+    /**
+     * Whether the key's project has billing on. Google has no API that says so, so this sends one
+     * tiny request to a model with no free-tier quota (ai.gemini.tier_probe_model):
+     * an answer → `paid` (it costs a fraction of a cent on the key owner's bill); a 429 naming a
+     * "-FreeTier" quota → `free`; anything else (model missing, Google busy) → null, unknown.
+     *
+     * @return 'free'|'paid'|null
+     */
+    public function detectTier(string $apiKey): ?string
+    {
+        $model = trim((string) config('ai.gemini.tier_probe_model'));
+        if ($model === '') {
+            return null;
+        }
+        $base = rtrim((string) config('ai.gemini.base_url'), '/');
+
+        try {
+            $response = Http::acceptJson()
+                ->withHeaders(['x-goog-api-key' => $apiKey])
+                ->timeout(20)
+                ->post("{$base}/models/{$model}:generateContent", [
+                    'contents' => [['role' => 'user', 'parts' => [['text' => 'Hi']]]],
+                    'generationConfig' => ['maxOutputTokens' => 1],
+                ]);
+        } catch (ConnectionException) {
+            return null;
+        }
+
+        $tier = match (true) {
+            $response->successful() => User::AI_KEY_TIER_PAID,
+            GeminiQuota::isFreeTier($response) => User::AI_KEY_TIER_FREE,
+            default => null,
+        };
+        AppLog::info('ai.key_tier_probe', ['model' => $model, 'status' => $response->status(), 'tier' => $tier]);
+
+        return $tier;
     }
 
     /** True when a provider error means the key itself was refused. */

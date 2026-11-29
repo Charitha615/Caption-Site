@@ -144,10 +144,13 @@ class ProcessUploadedVideoJob implements ShouldBeUnique, ShouldQueue
 
                     // 4. Transcribe + review, part by part (Gemini 3.5 Transcribe → Flash listening review).
                     $this->phase($project, Project::STATUS_TRANSCRIBING);
-                    $usage->ensureCanRequestAI($user);
                     // With the user's own script, the transcript is only needed for speech timings.
                     $script = trim((string) $project->script);
-                    $result = $this->transcribe($ai, $refiner, $script === '' ? $mixed : null, $video, $storage, $usage, $user, $project, $audioTmp, (float) $meta['duration'] + $leadIn, review: $script === '');
+                    // Refuse up front when today's AI requests can't cover the whole video, instead of
+                    // failing part-way. On a free-tier key the text pass is skipped (economy).
+                    $improveText = $script === '' && ! $usage->economyCaptions($user);
+                    $usage->ensureCanRequestAI($user, $usage->estimatedCaptionCalls($user, (float) $meta['duration'], $improveText) + ($script !== '' ? 1 : 0));
+                    $result = $this->transcribe($ai, $refiner, $script === '' ? $mixed : null, $video, $storage, $usage, $user, $project, $audioTmp, (float) $meta['duration'] + $leadIn, review: $improveText);
                     $result = self::shiftTimeline($result, -$leadIn, (float) $meta['duration']);
                 } finally {
                     @unlink($audioTmp);

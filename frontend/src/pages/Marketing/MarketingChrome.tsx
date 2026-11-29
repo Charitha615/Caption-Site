@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { BRAND } from '../../config/brand';
 import { BrandLogo } from '../../components/BrandLogo/BrandLogo';
 import { featurePagesOf, guidesOf, guidesPath, homePath, otherLanguagePath, type Lang } from './content';
+import { BLOG_PATH } from './releases';
 import '../Landing/LandingPage.css';
 import './Marketing.css';
 
@@ -22,6 +23,7 @@ export function MarketingHeader({ lang = 'en' }: { lang?: Lang }) {
           <Link to={`${prefix}/sinhala-subtitle-generator`}>Subtitle generator</Link>
           <Link to={`${prefix}/online-video-editor`}>Video editor</Link>
           <Link to={guidesPath(lang)}>{si ? 'මාර්ගෝපදේශ' : 'Guides'}</Link>
+          <Link to={BLOG_PATH} lang="en">{si ? 'අලුත් දේ' : 'Blog'}</Link>
           {si ? <Link to={switchTo} lang="en" hrefLang="en">English</Link> : <Link to={switchTo} lang="si" hrefLang="si">සිංහල</Link>}
         </nav>
         <div className="sx-nav-actions">
@@ -83,6 +85,7 @@ export function MarketingFooter({ lang = 'en' }: { lang?: Lang }) {
             <Link to={homePath(lang)}>{si ? 'මුල් පිටුව' : 'Home'}</Link>
             <Link to="/register">{si ? 'නොමිලේ account එකක් හදන්න' : 'Create a free account'}</Link>
             <Link to="/login">Sign in</Link>
+            <Link to={BLOG_PATH} lang="en">{si ? 'Blog: අලුත් දේ' : 'Blog: what’s new'}</Link>
             <Link to="/privacy">Privacy Policy</Link>
             <a href={`mailto:${BRAND.supportEmail}`}>{BRAND.supportEmail}</a>
           </nav>

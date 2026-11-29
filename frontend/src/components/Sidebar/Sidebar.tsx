@@ -29,6 +29,7 @@ import { useThemeStore } from '../../stores/themeStore';
 import { Button } from '../Button/Button';
 import './Sidebar.css';
 import { BrandLogo } from '../BrandLogo/BrandLogo';
+import { CURRENT_RELEASE, CURRENT_VERSION, releasePath } from '../../pages/Marketing/releases';
 
 export interface SidebarProps {
   isOpen?: boolean;
@@ -204,6 +205,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
             </button>
           </div>
         </div>
+
+        <NavLink to={releasePath(CURRENT_RELEASE)} className="sidebar-version" onClick={onClose}>
+          v{CURRENT_VERSION} · What&rsquo;s new
+        </NavLink>
       </div>
     </aside>
   );

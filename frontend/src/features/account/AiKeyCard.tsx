@@ -148,6 +148,13 @@ export const AiKeyCard: React.FC = () => {
                   {aiKey.checked_at && <span className="aikey-checked"> · checked {formatDate(aiKey.checked_at)}</span>}
                 </span>
               </div>
+              <p className="aikey-checked">
+                {aiKey.tier === 'paid'
+                  ? 'Billing is on for this key: no daily AI limit from SinSub (Google bills you for what you use).'
+                  : aiKey.tier === 'free'
+                    ? "This key is on Google's free tier, which allows only a few minutes of captions a day. Turn on billing for it in Google AI Studio, then press Verify to lift the daily limit."
+                    : "We don't know yet whether billing is on for this key, so it has the free-tier daily limit. Press Verify to check."}
+              </p>
               <div className="form-actions">
                 <Button variant="secondary" size="sm" onClick={verify} isLoading={busy === 'verify'} disabled={!!busy} startIcon={<CheckCircle2 size={15} aria-hidden="true" />}>
                   Verify

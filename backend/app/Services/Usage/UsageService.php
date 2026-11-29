@@ -8,6 +8,7 @@ use App\Models\MediaFile;
 use App\Models\Project;
 use App\Models\UsageRecord;
 use App\Models\User;
+use App\Services\AI\GeminiQuota;
 use App\Services\Billing\TrialService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -27,6 +28,66 @@ class UsageService
     public function limits(User $user): array
     {
         return config('plans.plans.'.$user->planKey());
+    }
+
+    public const KEY_PLATFORM = 'platform';
+
+    public const KEY_OWN_PAID = 'own_paid';
+
+    public const KEY_OWN_FREE = 'own_free';
+
+    /** No key can run AI for this user (they must add one first). The plan's limits apply. */
+    public const KEY_NONE = 'none';
+
+    /**
+     * Whose Gemini key runs this user's AI (mirrors AIProviderFactory::keyFor): the platform's
+     * (plans with `server_ai_key`), the user's own with billing on, or their own on the free tier.
+     * A key whose tier isn't known yet counts as free.
+     */
+    public function aiKeySource(User $user): string
+    {
+        if ($user->aiIncludedWithPlan()) {
+            return self::KEY_PLATFORM;
+        }
+
+        return $this->ownKeySource($user) ?? (config('ai.allow_server_key') && ! empty(config('ai.gemini.api_key')) ? self::KEY_PLATFORM : self::KEY_NONE);
+    }
+
+    /** The user's own key: own_paid, own_free, or null when they have none. */
+    public function ownKeySource(User $user): ?string
+    {
+        if (! $user->hasAiKey()) {
+            return null;
+        }
+
+        return $user->gemini_key_tier === User::AI_KEY_TIER_PAID ? self::KEY_OWN_PAID : self::KEY_OWN_FREE;
+    }
+
+    /** Captioning on a free-tier key uses one Gemini call per audio part (config ai.free_key.economy). */
+    public function economyCaptions(User $user): bool
+    {
+        return (bool) config('ai.free_key.economy', true) && $this->aiKeySource($user) === self::KEY_OWN_FREE;
+    }
+
+    /**
+     * Gemini calls captioning `$seconds` of speech is expected to make (before retries): one per
+     * ~30 s part to transcribe, plus one to improve its text unless that is skipped (economy, or
+     * `$improveText` false when the user's own script supplies the words).
+     */
+    public function estimatedCaptionCalls(User $user, float $seconds, bool $improveText = true): int
+    {
+        $part = max(20, (int) config('ai.gemini.transcribe_chunk_seconds', 30));
+        $perPart = $improveText && ! $this->economyCaptions($user) ? 2 : 1;
+
+        return max(1, (int) ceil($seconds / $part)) * $perPart;
+    }
+
+    /** Where "today" starts for AI limits: Google's day on the user's own key, else ours. */
+    private function aiDayStart(User $user): Carbon
+    {
+        return in_array($this->aiKeySource($user), [self::KEY_OWN_FREE, self::KEY_OWN_PAID], true)
+            ? GeminiQuota::googleDayStart()
+            : Carbon::now()->startOfDay();
     }
 
     public function record(User|int $user, string $action, float $quantity, string $unit, ?Project $project = null, array $metadata = []): UsageRecord
@@ -85,8 +146,9 @@ class UsageService
             $aiToday = UsageRecord::query()
                 ->where('user_id', $user->id)
                 ->where('action', UsageRecord::ACTION_AI_REQUEST)
-                ->where('created_at', '>=', $countFrom(Carbon::now()->startOfDay()))
+                ->where('created_at', '>=', $countFrom($this->aiDayStart($user)))
                 ->count();
+            $keySource = $this->aiKeySource($user);
 
             return [
                 'plan' => [
@@ -100,7 +162,8 @@ class UsageService
                     'used' => round(((float) ($monthly[UsageRecord::ACTION_CAPTION_GENERATION]->total ?? 0)) / 60, 1),
                     'limit' => $limits['caption_minutes_per_month'],
                 ],
-                'ai_requests_today' => ['used' => $aiToday, 'limit' => $limits['ai_requests_per_day']],
+                'ai_requests_today' => ['used' => $aiToday, 'limit' => $keySource === self::KEY_OWN_PAID ? null : $limits['ai_requests_per_day']],
+                'ai_key' => $this->keySummary($user, $keySource),
                 'exports' => ['used' => (int) ($monthly[UsageRecord::ACTION_EXPORT]->events ?? 0), 'limit' => $limits['exports_per_month']],
                 'renders' => ['used' => (int) ($monthly[UsageRecord::ACTION_VIDEO_RENDER]->events ?? 0), 'limit' => $limits['renders_per_month']],
                 'storage_mb' => ['used' => round($this->storageBytes($user) / 1048576, 1), 'limit' => $limits['storage_mb']],
@@ -110,6 +173,49 @@ class UsageService
                 'ai_voices' => $this->voiceSummary($user),
             ];
         });
+    }
+
+    /**
+     * Whose key runs the user's AI and what that means for today's limits.
+     *
+     * @return array{source: string, tier: ?string, economy: bool, caption_minutes_today: array{used: float, limit: ?int}, resets_at: ?string}
+     */
+    private function keySummary(User $user, string $source): array
+    {
+        $own = in_array($source, [self::KEY_OWN_FREE, self::KEY_OWN_PAID], true);
+
+        return [
+            'source' => $source,
+            'tier' => $user->hasAiKey() ? $user->gemini_key_tier : null,
+            'economy' => $this->economyCaptions($user),
+            'caption_minutes_today' => [
+                'used' => round($this->captionSecondsToday($user) / 60, 1),
+                'limit' => $this->freeKeyDailyMinutes($user),
+            ],
+            // Google's day on the user's own key (midnight Pacific).
+            'resets_at' => $own ? GeminiQuota::googleDayEnd()->toISOString() : null,
+        ];
+    }
+
+    /** Captioning per Google day allowed on a free-tier own key; null = no such cap. */
+    private function freeKeyDailyMinutes(User $user): ?int
+    {
+        $cap = config('ai.free_key.caption_minutes_per_day');
+
+        return $cap !== null && $this->aiKeySource($user) === self::KEY_OWN_FREE ? (int) $cap : null;
+    }
+
+    /** Seconds captioned since the start of the AI day (an admin reset counts too). */
+    private function captionSecondsToday(User $user): float
+    {
+        $start = $this->aiDayStart($user);
+        $resetAt = $user->usage_reset_at;
+
+        return (float) UsageRecord::query()
+            ->where('user_id', $user->id)
+            ->where('action', UsageRecord::ACTION_CAPTION_GENERATION)
+            ->where('created_at', '>=', $resetAt && $resetAt->greaterThan($start) ? $resetAt : $start)
+            ->sum('quantity');
     }
 
     /**
@@ -256,6 +362,19 @@ class UsageService
             throw new UsageLimitExceededException("Videos on your plan can be up to {$limits['max_video_minutes']} minutes long.", 'max_video_minutes');
         }
 
+        $daily = $this->freeKeyDailyMinutes($user);
+        if ($daily !== null) {
+            $usedToday = $this->captionSecondsToday($user) / 60;
+            if ($usedToday >= $daily || $usedToday + $seconds / 60 > $daily) {
+                throw new UsageLimitExceededException(
+                    "Your Google API key is on Google's free tier, which allows about {$daily} caption minutes a day"
+                    .($usedToday > 0 ? ' (you have used '.round($usedToday, 1).' today)' : '').'. '
+                    .'It resets at '.GeminiQuota::googleDayEnd()->setTimezone('Asia/Colombo')->format('g:i A').' Sri Lanka time. Turn on billing for the key in Google AI Studio and press Verify to remove this limit, or upgrade to Pro.',
+                    'free_key_caption_minutes_per_day',
+                );
+            }
+        }
+
         $limit = $limits['caption_minutes_per_month'];
         if ($limit === null) {
             return;
@@ -312,11 +431,31 @@ class UsageService
         return (int) $user->planFeatures()['max_export_height'];
     }
 
-    public function ensureCanRequestAI(User $user): void
+    /**
+     * Checks today's AI request cap has room for `$calls` more requests. A request on the user's own
+     * key with billing on is never capped (Google bills them).
+     *
+     * @param  string|null  $keySource  whose key runs the request (default: aiKeySource)
+     */
+    public function ensureCanRequestAI(User $user, int $calls = 1, ?string $keySource = null): void
     {
+        if (($keySource ?? $this->aiKeySource($user)) === self::KEY_OWN_PAID) {
+            return;
+        }
         $summary = $this->summary($user)['ai_requests_today'];
-        if ($summary['limit'] !== null && $summary['used'] >= $summary['limit']) {
-            throw new UsageLimitExceededException('You have reached today\'s captioning limit. Please try again tomorrow.', 'ai_requests_per_day');
+        $limit = $this->limits($user)['ai_requests_per_day'];
+        if ($limit === null) {
+            return;
+        }
+        if ($summary['used'] >= $limit) {
+            throw new UsageLimitExceededException('You have reached today\'s AI limit. Please try again tomorrow.', 'ai_requests_per_day');
+        }
+        if ($limit < $summary['used'] + $calls) {
+            throw new UsageLimitExceededException(
+                'This video needs about '.$calls.' AI requests, but only '.($limit - $summary['used']).' of today\'s '.$limit.' are left. '
+                .'Try a shorter video, or try again tomorrow.',
+                'ai_requests_per_day',
+            );
         }
     }
 

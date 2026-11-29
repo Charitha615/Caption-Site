@@ -6,6 +6,7 @@ import { BRAND } from '../config/brand';
 import { PRICING_CURRENCY, PRO_PRICES } from '../config/pricing';
 import { CONTENT_PAGES, guidesLabel, guidesOf, guidesPath, homePath, otherLanguagePath, type ContentPageData, type Lang } from '../pages/Marketing/content';
 import { LANDING_FAQ } from '../pages/Landing/landingFaq';
+import { BLOG_PATH, CURRENT_VERSION, RELEASES, releasePath, type Release } from '../pages/Marketing/releases';
 import { absoluteUrl, OG_IMAGE, SITE_URL, type SeoMeta } from './site';
 
 const organization = {
@@ -127,6 +128,33 @@ function guidesIndexMeta(lang: Lang, title: string, description: string): SeoMet
   };
 }
 
+function releaseMeta(release: Release): SeoMeta {
+  const path = releasePath(release);
+  const headline = `${BRAND.name} ${release.version}: ${release.title}`;
+  return {
+    title: `${BRAND.name} ${release.version} – ${release.title}`,
+    description: release.description,
+    path,
+    lang: 'en',
+    type: 'article',
+    jsonLd: withContext([
+      {
+        '@type': 'BlogPosting',
+        headline,
+        description: release.description,
+        inLanguage: 'en',
+        datePublished: release.date,
+        dateModified: release.date,
+        image: OG_IMAGE,
+        mainEntityOfPage: absoluteUrl(path),
+        author: { '@id': `${SITE_URL}/#organization` },
+        publisher: { '@id': `${SITE_URL}/#organization` },
+      },
+      breadcrumbs([{ name: BRAND.name, path: '/' }, { name: 'Blog', path: BLOG_PATH }, { name: `Version ${release.version}`, path }]),
+    ]),
+  };
+}
+
 /** Every public, indexable page. */
 export const PUBLIC_PAGES: SeoMeta[] = [
   {
@@ -143,6 +171,24 @@ export const PUBLIC_PAGES: SeoMeta[] = [
     'Step-by-step guides for adding Sinhala subtitles to YouTube, making captions for TikTok and Reels, and creating SRT files.'),
   guidesIndexMeta('si', 'මාර්ගෝපදේශ: සිංහල Subtitles, Captions සහ Video Editing',
     'YouTube වලට සිංහල subtitles දාන හැටි, TikTok සහ Reels වලට captions හදන හැටි, SRT files හදන හැටි වගේ පියවරෙන් පියවර මාර්ගෝපදේශ.'),
+  {
+    title: 'Blog: What’s New in Every Version',
+    description: `Release notes for every ${BRAND.name} version: new caption, video editor and AI features, improvements and fixes. Current version: ${CURRENT_VERSION}.`,
+    path: BLOG_PATH,
+    lang: 'en',
+    jsonLd: withContext([
+      {
+        '@type': 'Blog',
+        name: `${BRAND.name} blog`,
+        url: absoluteUrl(BLOG_PATH),
+        inLanguage: 'en',
+        publisher: { '@id': `${SITE_URL}/#organization` },
+        blogPost: RELEASES.map((r) => ({ '@type': 'BlogPosting', headline: `${BRAND.name} ${r.version}: ${r.title}`, datePublished: r.date, url: absoluteUrl(releasePath(r)) })),
+      },
+      breadcrumbs([{ name: BRAND.name, path: '/' }, { name: 'Blog', path: BLOG_PATH }]),
+    ]),
+  },
+  ...RELEASES.map(releaseMeta),
   {
     title: 'Privacy Policy',
     description: `How ${BRAND.name} collects, uses and protects your account details, videos and captions, including Google sign-in.`,

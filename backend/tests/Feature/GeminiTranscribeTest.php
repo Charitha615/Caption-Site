@@ -202,7 +202,7 @@ class GeminiTranscribeTest extends TestCase
         $this->fakeTranscribe([['ආයුබෝවන්', 1.0, 1.6], ['මිතුරනි', 2.0, 2.4]], cleanup: ['lines' => ['ආයුබෝවන් මගේ මිතුරනි']]);
 
         $owner = User::factory()->create();
-        $owner->forceFill(['gemini_api_key' => self::KEY, 'gemini_key_hint' => 'abcd', 'gemini_key_status' => 'valid'])->save();
+        $owner->forceFill(['gemini_api_key' => self::KEY, 'gemini_key_hint' => 'abcd', 'gemini_key_status' => 'valid', 'gemini_key_tier' => 'paid'])->save();
         $project = Project::factory()->create(['user_id' => $owner->id, 'status' => Project::STATUS_UPLOADED]);
         Storage::disk('local')->put('media/v.mp4', 'v');
         $media = MediaFile::create(['project_id' => $project->id, 'file_path' => 'media/v.mp4', 'file_name' => 'v.mp4', 'original_name' => 'v.mp4', 'disk' => 'local', 'mime_type' => 'video/mp4', 'file_size' => 1]);
@@ -349,7 +349,7 @@ class GeminiTranscribeTest extends TestCase
         ]);
 
         $owner = User::factory()->create();
-        $owner->forceFill(['gemini_api_key' => self::KEY, 'gemini_key_hint' => 'abcd', 'gemini_key_status' => 'valid'])->save();
+        $owner->forceFill(['gemini_api_key' => self::KEY, 'gemini_key_hint' => 'abcd', 'gemini_key_status' => 'valid', 'gemini_key_tier' => 'paid'])->save();
         $project = Project::factory()->create(['user_id' => $owner->id, 'status' => Project::STATUS_UPLOADED, 'vocabulary' => 'Toyota Aqua, Talk and Tune']);
         Storage::disk('local')->put('media/v.mp4', 'v');
         $media = MediaFile::create(['project_id' => $project->id, 'file_path' => 'media/v.mp4', 'file_name' => 'v.mp4', 'original_name' => 'v.mp4', 'disk' => 'local', 'mime_type' => 'video/mp4', 'file_size' => 1]);
@@ -394,7 +394,7 @@ class GeminiTranscribeTest extends TestCase
         Http::fake(['gemini.test/v1beta/models/gemini-3.5-flash:generateContent' => Http::response(['candidates' => [['content' => ['parts' => [['text' => implode(' ', array_slice($names, 0, 12))]]]]]])]);
 
         $owner = User::factory()->create();
-        $owner->forceFill(['gemini_api_key' => self::KEY, 'gemini_key_hint' => 'abcd', 'gemini_key_status' => 'valid'])->save();
+        $owner->forceFill(['gemini_api_key' => self::KEY, 'gemini_key_hint' => 'abcd', 'gemini_key_status' => 'valid', 'gemini_key_tier' => 'paid'])->save();
         $providers = app(AIProviderFactory::class);
         $done = app(SpeechPartTranscriber::class)->transcribe(
             $providers->forUser($owner), $providers->refinerForUser($owner), $providers->mixedTranscriberForUser($owner),

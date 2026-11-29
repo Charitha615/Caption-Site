@@ -10,6 +10,7 @@ import { AuthLayout } from './layouts/AuthLayout/AuthLayout';
 import { SeoManager } from './seo/SeoManager';
 import { safeNextPath } from './utils/navigation';
 import { CONTENT_PAGES } from './pages/Marketing/content';
+import { BLOG_PATH, RELEASE_PATHS } from './pages/Marketing/releases';
 
 const CONTENT_PATHS = CONTENT_PAGES.map((p) => p.path);
 
@@ -58,6 +59,8 @@ const StudioEditorPage = named(() => import('./pages/Editor/StudioEditorPage'), 
 const ContentPage = named<'ContentPage', { path: string }>(() => import('./pages/Marketing/ContentPage'), 'ContentPage');
 const GuidesPage = named<'GuidesPage', { lang?: 'en' | 'si' }>(() => import('./pages/Marketing/ContentPage'), 'GuidesPage');
 const PrivacyPage = named<'PrivacyPage'>(() => import('./pages/Marketing/PrivacyPage'), 'PrivacyPage');
+const BlogPage = named<'BlogPage'>(() => import('./pages/Marketing/BlogPage'), 'BlogPage');
+const ReleasePage = named<'ReleasePage', { path: string }>(() => import('./pages/Marketing/BlogPage'), 'ReleasePage');
 
 /** Loads the screen of a public page before the first render (see main.tsx). */
 export function preloadPublicPage(pathname: string): Promise<void> {
@@ -65,6 +68,7 @@ export function preloadPublicPage(pathname: string): Promise<void> {
   if (path === '/') return LandingPage.preload();
   if (path === '/guides' || path === '/si/guides') return GuidesPage.preload();
   if (path === '/privacy') return PrivacyPage.preload();
+  if (path === BLOG_PATH || RELEASE_PATHS.includes(path)) return BlogPage.preload();
   if (CONTENT_PATHS.includes(path)) return ContentPage.preload();
   return Promise.resolve();
 }
@@ -143,6 +147,8 @@ const RoutedApp: React.FC = () => {
           <Route path="/guides" element={<GuidesPage />} />
           <Route path="/si/guides" element={<GuidesPage lang="si" />} />
           <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path={BLOG_PATH} element={<BlogPage />} />
+          {RELEASE_PATHS.map((path) => <Route key={path} path={path} element={<ReleasePage path={path} />} />)}
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>

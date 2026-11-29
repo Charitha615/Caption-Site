@@ -6,15 +6,18 @@ use App\Models\User;
 use App\Services\AI\AIProviderInterface;
 use App\Services\AI\FakeAIProvider;
 use App\Services\AI\GeminiAIProvider;
+use App\Services\AI\GeminiQuota;
 use App\Services\Caption\Contracts\SubtitleFormatterInterface;
 use App\Services\Caption\SubtitleFormatterService;
 use App\Services\Video\Contracts\VideoServiceInterface;
 use App\Services\Video\FFmpegService;
 use App\Support\AppLog;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
@@ -50,6 +53,9 @@ class AppServiceProvider extends ServiceProvider
         }
 
         $this->configureRateLimiting();
+
+        // Counts every Gemini call per key (as Google does) and learns which own keys are free tier.
+        Event::listen(ResponseReceived::class, [GeminiQuota::class, 'onResponse']);
 
         Queue::failing(function (JobFailed $event) {
             AppLog::error('queue.job_failed', [

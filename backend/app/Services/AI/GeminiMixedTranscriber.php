@@ -4,7 +4,6 @@ namespace App\Services\AI;
 
 use App\Support\AppLog;
 use App\Support\AudioMime;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -91,7 +90,7 @@ class GeminiMixedTranscriber
                 $response = Http::acceptJson()
                     ->withHeaders(['x-goog-api-key' => $this->apiKey])
                     ->timeout($timeout)
-                    ->retry(3, fn (int $attempt) => 1000 * (2 ** $attempt), fn ($e) => $e instanceof RequestException && in_array($e->response->status(), [429, 500, 502, 503, 504], true), throw: false)
+                    ->retry(3, fn (int $attempt) => 1000 * (2 ** $attempt), fn ($e) => GeminiQuota::shouldRetry($e, [429, 500, 502, 503, 504]), throw: false)
                     ->post("{$this->baseUrl}/models/{$model}:generateContent", [
                         'contents' => [['role' => 'user', 'parts' => $parts]],
                         'generationConfig' => [

@@ -107,7 +107,10 @@ export const ProfilePage: React.FC = () => {
             </p>
             <div className="profile-usage-grid">
               <UsageRow label="Caption minutes" meter={usage.caption_minutes} />
-              <UsageRow label="Caption requests today" meter={usage.ai_requests_today} />
+              <UsageRow label="AI requests today" meter={usage.ai_requests_today} />
+              {usage.ai_key?.caption_minutes_today.limit != null && (
+                <UsageRow label="Caption minutes today (free Google key)" meter={usage.ai_key.caption_minutes_today} />
+              )}
               <UsageRow label="Subtitle exports" meter={usage.exports} />
               <UsageRow label="Video renders" meter={usage.renders} />
               <UsageRow label="Storage" meter={usage.storage_mb} unit=" MB" />
@@ -116,6 +119,13 @@ export const ProfilePage: React.FC = () => {
               Uploads up to {usage.max_upload_mb ?? '∞'} MB
               {usage.max_video_minutes ? ` and ${usage.max_video_minutes} minutes` : ''} per video.
             </p>
+            {usage.ai_key?.source === 'own_free' && usage.ai_key.economy && (
+              <p className="profile-card-sub">
+                Your Google key is on Google&rsquo;s free tier, so captions skip the extra AI text check to fit its daily limit
+                {usage.ai_key.resets_at ? ` (resets ${new Date(usage.ai_key.resets_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})` : ''}.
+                Turn on billing for the key, or upgrade to Pro, for full-quality captions without a daily limit.
+              </p>
+            )}
             {usage.ai_voices && <AiVoicesUsage voices={usage.ai_voices} />}
           </>
         ) : (

@@ -22,6 +22,13 @@
 |                      (after that the user's own key is used, if they saved one)
 |   priority_support   priority WhatsApp support (everyone can message us; Pro is answered first)
 |
+| AI limits also depend on whose Gemini key runs the request (UsageService::aiKeySource):
+|   platform   our GEMINI_API_KEY — the plan's limits above
+|   own_paid   the user's key with billing on — no daily AI request cap (Google bills them);
+|              monthly limits (caption minutes, renders…) still apply
+|   own_free   the user's key on Google's free tier, or not known yet — the plan's limits plus
+|              config('ai.free_key'): economy captioning and a daily caption-minute cap
+|
 | Prices are in config/billing.php. The pricing cards (frontend/src/config/pricing.ts) mirror this file.
 |
 */
@@ -105,7 +112,8 @@ return [
             'video_projects' => null,
             'caption_minutes_per_month' => null,
             'ai_requests_per_day' => null,
-            'server_voice_characters_per_day' => null,
+            // A safety cap on what the platform's key pays for; past it the account's own key is used.
+            'server_voice_characters_per_day' => (int) env('UNLIMITED_SERVER_VOICE_CHARS_PER_DAY', 100000),
             'exports_per_month' => null,
             'renders_per_month' => null,
             'storage_mb' => null,

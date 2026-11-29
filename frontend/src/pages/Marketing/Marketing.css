@@ -63,3 +63,18 @@
 }
 .mk-social a:hover { color: var(--sx-purple); border-color: var(--sx-purple); }
 .mk-social a:focus-visible { outline: 2px solid var(--sx-purple); outline-offset: 2px; }
+
+/* Blog: release notes (/blog, /blog/v1-0-0) */
+.mk-release-list { grid-template-columns: 1fr; }
+.mk-cards .mk-release-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 0.82rem; color: var(--sx-muted); }
+.mk-release-tag, .mk-cards .mk-release-tag {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px;
+  background: var(--sx-lavender); color: var(--sx-purple); font-size: 0.8rem; font-weight: 800; letter-spacing: 0.02em;
+}
+.mk-release-latest, .mk-cards .mk-release-latest {
+  padding: 1px 7px; border-radius: 999px; background: var(--sx-purple); color: #fff; font-size: 0.7rem; font-weight: 700; text-transform: uppercase;
+}
+.mk-release-items { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.mk-release-items li { padding: 16px 20px; border-radius: 16px; border: 1px solid var(--sx-line); background: #fff; }
+.mk-release-items h3 { margin: 0 0 4px; font-size: 1.05rem; font-weight: 700; }
+.mk-release-items p { margin: 0; line-height: 1.6; color: var(--sx-ink-2); }

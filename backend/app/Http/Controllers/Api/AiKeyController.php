@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\AI\AIProviderFactory;
 use App\Services\AI\GeminiKeyVerifier;
+use App\Services\Usage\UsageService;
 use App\Support\AppLog;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -29,6 +30,7 @@ class AiKeyController extends Controller
     public function __construct(
         protected GeminiKeyVerifier $verifier,
         protected AIProviderFactory $providers,
+        protected UsageService $usage,
     ) {}
 
     public function show(Request $request): JsonResponse
@@ -53,13 +55,18 @@ class AiKeyController extends Controller
             throw ValidationException::withMessages(['api_key' => $check['message']]);
         }
 
+        $tier = $check['result'] === GeminiKeyVerifier::VALID ? $this->verifier->detectTier($key) : null;
+
         $user->forgetUndecryptableAiKey();
         $user->forceFill([
             'gemini_api_key' => $key,
             'gemini_key_hint' => substr($key, -4),
             'gemini_key_status' => $check['result'] === GeminiKeyVerifier::VALID ? User::AI_KEY_VALID : User::AI_KEY_UNVERIFIED,
             'gemini_key_checked_at' => $check['result'] === GeminiKeyVerifier::VALID ? now() : null,
+            'gemini_key_tier' => $tier,
+            'gemini_key_tier_checked_at' => $tier ? now() : null,
         ])->save();
+        $this->usage->forget($user->id);
         AppLog::info('ai.key_saved', ['user' => $user->uuid, 'verified' => $check['result'] === GeminiKeyVerifier::VALID]);
 
         return $this->successResponse(['ai_key' => $this->payload($user), 'verification' => $check], $check['message']);
@@ -79,6 +86,14 @@ class AiKeyController extends Controller
                 'gemini_key_checked_at' => now(),
             ])->save();
         }
+        // Re-check billing: a user who turned it on presses Verify to lift the free-tier limits.
+        if ($check['result'] === GeminiKeyVerifier::VALID && ($tier = $this->verifier->detectTier($user->gemini_api_key))) {
+            $user->forceFill(['gemini_key_tier' => $tier, 'gemini_key_tier_checked_at' => now()])->save();
+            $this->usage->forget($user->id);
+            $check['message'] .= $tier === User::AI_KEY_TIER_PAID
+                ? ' Billing is on for this key, so there is no daily AI limit.'
+                : ' This key is on Google\'s free tier, so it can caption only a few minutes a day.';
+        }
 
         return $this->successResponse(['ai_key' => $this->payload($user), 'verification' => $check], $check['message']);
     }
@@ -86,6 +101,7 @@ class AiKeyController extends Controller
     public function destroy(Request $request): JsonResponse
     {
         $request->user()->forgetUndecryptableAiKey();
+        $this->usage->forget($request->user()->id);
         $request->user()->forceFill([
             'gemini_api_key' => null,
             'gemini_key_hint' => null,
