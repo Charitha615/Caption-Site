@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { AudioWaveform, Link2, Loader2, Mic2, Scissors, Sparkles, Star, Type, Wand2, X } from 'lucide-react';
+import { AudioWaveform, Link2, Loader2, Mic2, MessagesSquare, Plus, Scissors, Sparkles, Star, Trash2, Type, Wand2, X } from 'lucide-react';
 import { useToastStore } from '../../../stores/toastStore';
 import {
-  BUILT_IN_VOICES, aiErrorMessage, aiService, type Moment, type TextLanguage, type VoiceOption,
+  BUILT_IN_VOICES, aiErrorMessage, aiService, type DialogueSpeaker, type Moment, type TextLanguage, type VoiceOption,
 } from '../ai/aiService';
+import { MAX_CAST, makeDialogue, parseScript, splitDialogue } from '../ai/dialogue';
 import { cleanClipAudio } from '../ai/cleanAudio';
 import { makeVoiceOver, splitSpeechText, type VoiceOverProgress } from '../ai/voiceOver';
 import { DEFAULT_SILENCE, SPEECH_RATE, findSilences, mixTimeline } from '../ai/timelineAudio';
@@ -67,8 +68,151 @@ function useVoices(): VoiceOption[] {
   return voices;
 }
 
+/** Inserts `insert` at the textarea's cursor and puts the cursor after it. */
+function insertAtCursor(el: HTMLTextAreaElement | null, text: string, setText: (t: string) => void, insert: string) {
+  const at = el?.selectionStart ?? text.length;
+  const end = el?.selectionEnd ?? at;
+  setText(`${text.slice(0, at)}${insert}${text.slice(end)}`);
+  requestAnimationFrame(() => {
+    el?.focus();
+    el?.setSelectionRange(at + insert.length, at + insert.length);
+  });
+}
+
+/** Voices given to new characters, so each one sounds different by default. */
+const CAST_VOICES = ['Puck', 'Kore', 'Charon', 'Leda', 'Fenrir', 'Aoede'];
+
+function newCharacter(cast: DialogueSpeaker[]): DialogueSpeaker {
+  const used = new Set(cast.map((c) => c.voice));
+  let n = cast.length + 1;
+  while (cast.some((c) => c.name === `Character ${n}`)) n++;
+  return { name: `Character ${n}`, voice: CAST_VOICES.find((v) => !used.has(v)) ?? 'Kore', style: '' };
+}
+
+/** A conversation voice-over: a cast with their own voices, and a "Name: line" script. */
+function Conversation({ voices }: { voices: VoiceOption[] }) {
+  const [cast, setCast] = useState<DialogueSpeaker[]>([
+    { name: 'Host', voice: 'Puck', style: '' },
+    { name: 'Guest', voice: 'Kore', style: '' },
+  ]);
+  const [script, setScript] = useState('');
+  const { busy, run } = useTask();
+  const { importFiles } = useImportFiles();
+  const scriptRef = useRef<HTMLTextAreaElement>(null);
+  const [progress, setProgress] = useState<VoiceOverProgress | null>(null);
+
+  const parsed = parseScript(script, cast);
+  const parts = splitDialogue(parsed.turns).length;
+  const names = cast.map((c) => c.name.trim());
+  const nameProblem = names.some((n) => !n)
+    ? 'Give every character a name.'
+    : new Set(names.map((n) => n.toLocaleLowerCase())).size < names.length ? 'Each character needs a different name.' : null;
+
+  const update = (i: number, patch: Partial<DialogueSpeaker>) => setCast(cast.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+
+  /** Starts a new line for this character at the cursor. */
+  const addLineFor = (name: string) => {
+    const at = scriptRef.current?.selectionStart ?? script.length;
+    const before = script.slice(0, at);
+    insertAtCursor(scriptRef.current, script, setScript, `${before && !before.endsWith('\n') ? '\n' : ''}${name}: `);
+  };
+
+  const generate = () => run('dialogue', async () => {
+    let blob: Blob;
+    try {
+      blob = await makeDialogue(cast.map((c) => ({ ...c, name: c.name.trim() })), parsed.turns, setProgress);
+    } finally {
+      setProgress(null);
+    }
+    const at = useVideoEditorStore.getState().playhead;
+    const who = [...new Set(parsed.turns.map((t) => t.speaker))].slice(0, 3).join(' & ');
+    const [id] = await importFiles([new File([blob], `AI conversation ${who} ${new Date().toTimeString().slice(0, 5)}.wav`, { type: 'audio/wav' })]);
+    if (id) useVideoEditorStore.getState().addMediaClip(id, { start: at, freeTrack: true });
+  });
+
+  return (
+    <>
+      <div className="ve-cast" role="list" aria-label="Characters">
+        {cast.map((c, i) => (
+          <div className="ve-cast-row" role="listitem" key={i}>
+            <div className="ve-cast-head">
+              <input
+                className="ve-input"
+                value={c.name}
+                maxLength={40}
+                onChange={(e) => update(i, { name: e.target.value.replace(/[:：\n]/g, '') })}
+                aria-label={`Character ${i + 1} name`}
+                placeholder="Name"
+              />
+              <StylePicker value={c.style ?? ''} onChange={(style) => update(i, { style })} />
+              <button type="button" className="ve-icon-btn" disabled={cast.length <= 1} onClick={() => setCast(cast.filter((_, j) => j !== i))} aria-label={`Remove ${c.name || 'character'}`}>
+                <Trash2 size={14} aria-hidden="true" />
+              </button>
+            </div>
+            <VoiceSelect voices={voices} value={c.voice} onChange={(voice) => update(i, { voice })} />
+          </div>
+        ))}
+        {cast.length < MAX_CAST && (
+          <button type="button" className="ve-secondary-btn" onClick={() => setCast([...cast, newCharacter(cast)])}>
+            <Plus size={14} aria-hidden="true" /> Add character
+          </button>
+        )}
+      </div>
+      {nameProblem && <p className="ve-panel-hint is-warning">{nameProblem}</p>}
+      <label className="ve-field">
+        <span>Script: one line per turn, as <code>Name: what they say</code></span>
+        <textarea
+          ref={scriptRef}
+          rows={7}
+          value={script}
+          onChange={(e) => setScript(e.target.value)}
+          placeholder={`${cast[0]?.name || 'Host'}: ආයුබෝවන්! අද අපි කතා කරමු…\n${cast[1]?.name || 'Guest'}: Hi! Thanks for having me.`}
+        />
+      </label>
+      <div className="ve-voice-bar">
+        <div className="ve-chips" aria-label="Start a line for">
+          {cast.filter((c) => c.name.trim()).map((c, i) => (
+            <button type="button" key={i} onClick={() => addLineFor(c.name.trim())}>+ {c.name.trim()}</button>
+          ))}
+        </div>
+        <ExpressionPicker onInsert={(tag) => insertAtCursor(scriptRef.current, script, setScript, `${tag} `)} />
+      </div>
+      {parsed.orphanText && <p className="ve-panel-hint is-warning">The first lines have no speaker, so they are skipped. Start them with a name, like <code>{cast[0]?.name || 'Host'}:</code></p>}
+      {parsed.unknownNames.length > 0 && (
+        <p className="ve-panel-hint is-warning">
+          Not in the cast: {parsed.unknownNames.map((n) => `“${n}”`).join(', ')}. Those lines are read as part of the line above. Add the character, or check the spelling.
+        </p>
+      )}
+      <button type="button" className="ve-secondary-btn" disabled={parsed.turns.length === 0 || nameProblem !== null || busy !== null} onClick={() => void generate()}>
+        <Spin on={busy === 'dialogue'} icon={<MessagesSquare size={14} aria-hidden="true" />} /> {busy === 'dialogue' && progress && progress.total > 1
+          ? `Making the conversation… part ${Math.min(progress.done + 1, progress.total)} of ${progress.total}`
+          : busy ? 'Making the conversation…' : 'Make conversation at the playhead'}
+      </button>
+      {!busy && parsed.turns.length > 0 && (
+        <p className="ve-panel-hint">
+          {parsed.turns.length} {parsed.turns.length === 1 ? 'line' : 'lines'}
+          {parts > 1 ? `, spoken in ${parts} parts (two voices at a time) and joined into one clip.` : '.'}
+        </p>
+      )}
+    </>
+  );
+}
+
 function VoiceOver({ text, setText }: { text: string; setText: (t: string) => void }) {
+  const [mode, setMode] = useState<'single' | 'conversation'>('single');
   const voices = useVoices();
+  return (
+    <div className="ve-recorder">
+      <div className="ve-chips" role="group" aria-label="Voice-over type">
+        <button type="button" className={mode === 'single' ? 'is-on' : ''} aria-pressed={mode === 'single'} onClick={() => setMode('single')}>Single voice</button>
+        <button type="button" className={mode === 'conversation' ? 'is-on' : ''} aria-pressed={mode === 'conversation'} onClick={() => setMode('conversation')}>Conversation</button>
+      </div>
+      {mode === 'single' ? <SingleVoice voices={voices} text={text} setText={setText} /> : <Conversation voices={voices} />}
+    </div>
+  );
+}
+
+function SingleVoice({ voices, text, setText }: { voices: VoiceOption[]; text: string; setText: (t: string) => void }) {
   const [voice, setVoice] = useState('Kore');
   const [style, setStyle] = useState('');
   const { busy, run } = useTask();
@@ -91,19 +235,10 @@ function VoiceOver({ text, setText }: { text: string; setText: (t: string) => vo
   });
 
   /** Puts a sound tag where the cursor is. */
-  const insertTag = (tag: string) => {
-    const el = textRef.current;
-    const at = el?.selectionStart ?? text.length;
-    const end = el?.selectionEnd ?? at;
-    setText(`${text.slice(0, at)}${tag} ${text.slice(end)}`);
-    requestAnimationFrame(() => {
-      el?.focus();
-      el?.setSelectionRange(at + tag.length + 1, at + tag.length + 1);
-    });
-  };
+  const insertTag = (tag: string) => insertAtCursor(textRef.current, text, setText, `${tag} `);
 
   return (
-    <div className="ve-recorder">
+    <>
       <label className="ve-field">
         <span>What should the voice say?</span>
         <textarea ref={textRef} rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="ආයුබෝවන්! අද අපි බලමු…" />
@@ -120,7 +255,7 @@ function VoiceOver({ text, setText }: { text: string; setText: (t: string) => vo
       </button>
       {parts > 1 && !busy && <p className="ve-panel-hint">Long text: it is spoken in {parts} parts and joined into one voice-over.</p>}
       <p className="ve-panel-hint">Speaks Sinhala, English, Tamil and 100+ more languages, including mixed Sinhala and English. Emoji are skipped.</p>
-    </div>
+    </>
   );
 }
 

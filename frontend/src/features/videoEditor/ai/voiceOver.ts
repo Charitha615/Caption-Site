@@ -64,7 +64,7 @@ async function decode(blob: Blob): Promise<AudioBuffer> {
 }
 
 /** Joins spoken parts into one mono WAV. */
-async function join(blobs: Blob[]): Promise<Blob> {
+export async function joinWavs(blobs: Blob[]): Promise<Blob> {
   const buffers = await Promise.all(blobs.map(decode));
   const gap = Math.round(PART_GAP * OUTPUT_RATE);
   const length = buffers.reduce((n, b) => n + b.length, 0) + gap * (buffers.length - 1);
@@ -93,5 +93,5 @@ export async function makeVoiceOver(
     blobs.push(await aiService.speech(part, voice, style));
     onProgress({ done: blobs.length, total: parts.length });
   }
-  return blobs.length === 1 ? blobs[0]! : join(blobs);
+  return blobs.length === 1 ? blobs[0]! : joinWavs(blobs);
 }

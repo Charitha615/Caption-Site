@@ -107,8 +107,63 @@ class UsageService
                 'max_upload_mb' => $limits['max_upload_mb'],
                 'max_video_minutes' => $limits['max_video_minutes'],
                 'trial' => $this->trialSummary($user),
+                'ai_voices' => $this->voiceSummary($user),
             ];
         });
+    }
+
+    /**
+     * AI voice-overs made today, and whether Google's limit on the user's own Gemini key is
+     * blocking them (remembered from the last refused request until Google said to retry).
+     *
+     * @return array{used_today: int, free_daily_limit: int, limited_until: ?string, message: ?string}
+     */
+    private function voiceSummary(User $user): array
+    {
+        $limit = $this->voiceLimit($user);
+
+        return [
+            'used_today' => UsageRecord::query()
+                ->where('user_id', $user->id)
+                ->where('action', UsageRecord::ACTION_AI_REQUEST)
+                ->where('metadata->provider', 'editor-speech')
+                ->where('created_at', '>=', Carbon::now()->startOfDay())
+                ->count(),
+            'free_daily_limit' => (int) config('ai.gemini.tts_free_daily_limit', 10),
+            'limited_until' => $limit['until'] ?? null,
+            'message' => $limit['message'] ?? null,
+        ];
+    }
+
+    /** @return array{until: string, message: string}|null */
+    public function voiceLimit(User $user): ?array
+    {
+        $limit = Cache::get($this->voiceLimitKey($user->id));
+
+        return is_array($limit) && Carbon::parse($limit['until'])->isFuture() ? $limit : null;
+    }
+
+    /**
+     * Remembers that Google refused AI voices for this user's key: until its "retry in" time, or a
+     * day when it gave none. Shown on Plan & usage.
+     */
+    public function rememberVoiceLimit(User $user, string $message, ?int $retryAfterSeconds): void
+    {
+        $until = Carbon::now()->addSeconds($retryAfterSeconds ?? 86400);
+        Cache::put($this->voiceLimitKey($user->id), ['until' => $until->toISOString(), 'message' => $message], $until);
+        $this->forget($user->id);
+    }
+
+    public function clearVoiceLimit(User $user): void
+    {
+        if (Cache::pull($this->voiceLimitKey($user->id)) !== null) {
+            $this->forget($user->id);
+        }
+    }
+
+    private function voiceLimitKey(int $userId): string
+    {
+        return "ai:voice-limit:{$userId}";
     }
 
     /**

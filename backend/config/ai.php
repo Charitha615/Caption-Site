@@ -66,6 +66,8 @@ return [
         // 3.8 Flash TTS speaks Sinhala, Tamil and English; Flash-Lite TTS is tried when it fails.
         'tts_model' => env('GEMINI_TTS_MODEL', 'gemini-3.8-flash-tts'),
         'tts_fallback_model' => env('GEMINI_TTS_FALLBACK_MODEL', 'gemini-3.8-flash-lite-tts'),
+        // Google's free-tier allowance of AI voices per day for each speech model (shown on Plan & usage).
+        'tts_free_daily_limit' => (int) env('GEMINI_TTS_FREE_DAILY_LIMIT', 10),
         'base_url' => env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta'),
         'upload_url' => env('GEMINI_UPLOAD_URL', 'https://generativelanguage.googleapis.com/upload/v1beta'),
         // Seconds to wait for one model's answer. A 2–3 minute video normally takes well under a minute; overloads are retried by the job.

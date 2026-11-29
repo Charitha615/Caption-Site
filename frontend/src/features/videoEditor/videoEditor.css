@@ -427,6 +427,11 @@
 
 /* AI voice-over: voice button, style / expression drop-downs and the speaker settings dialog */
 .ve-voice-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+.ve-cast { display: flex; flex-direction: column; gap: 8px; }
+.ve-cast-row { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--ve-line); border-radius: 10px; }
+.ve-cast-head { display: flex; align-items: center; gap: 6px; }
+.ve-cast-head .ve-input { flex: 1; min-width: 0; }
+.ve-panel-hint.is-warning { color: var(--brand-accent, #fbbf24); }
 .ve-popover-wrap { position: relative; }
 .ve-pill {
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;

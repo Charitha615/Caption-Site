@@ -15,6 +15,7 @@ import { formatDate } from '../../utils/formatters';
 import type { UsageMeter } from '../../types/project';
 import { AiKeyCard } from '../../features/account/AiKeyCard';
 import { ReviewCard } from '../../features/account/ReviewCard';
+import { AiVoicesUsage } from '../../features/account/AiVoicesUsage';
 import './ProfilePage.css';
 
 const UsageRow: React.FC<{ label: string; meter: UsageMeter; unit?: string }> = ({ label, meter, unit = '' }) => {
@@ -115,6 +116,7 @@ export const ProfilePage: React.FC = () => {
               Uploads up to {usage.max_upload_mb ?? '∞'} MB
               {usage.max_video_minutes ? ` and ${usage.max_video_minutes} minutes` : ''} per video.
             </p>
+            {usage.ai_voices && <AiVoicesUsage voices={usage.ai_voices} />}
           </>
         ) : (
           <Skeleton height={180} />

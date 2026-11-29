@@ -143,6 +143,17 @@ export interface UsageSummary {
   max_video_minutes: number | null;
   /** The free Pro trial (once per email). */
   trial?: { days: number; eligible: boolean; active: boolean; used: boolean; ends_at: string | null };
+  /** AI voice-overs, made with the user's own Gemini key; missing on older servers. */
+  ai_voices?: AiVoicesUsage;
+}
+
+export interface AiVoicesUsage {
+  used_today: number;
+  /** Google's free-tier voices per day for each speech model. */
+  free_daily_limit: number;
+  /** Set while Google is refusing voices for the key (its limit was reached), until it said to retry. */
+  limited_until: string | null;
+  message: string | null;
 }
 
 export interface DashboardData {

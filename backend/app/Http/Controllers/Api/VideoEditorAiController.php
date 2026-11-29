@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\AIQuotaExceededException;
 use App\Http\Controllers\Controller;
 use App\Models\UsageRecord;
 use App\Models\User;
 use App\Services\AI\AIProviderFactory;
+use App\Services\AI\GeminiSpeechSynthesizer;
 use App\Services\AI\SpeechPartTranscriber;
 use App\Services\Usage\UsageService;
 use App\Support\AppLog;
@@ -16,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * AI tools for the in-browser video editor. The editor keeps media on the user's computer, so it
@@ -176,8 +179,46 @@ class VideoEditorAiController extends Controller
         $this->usage->ensureCanUseEditorAi($user);
         $synth = $this->providers->speechForUser($user);
         $this->usage->ensureCanRequestAI($user);
-        $wav = $synth->speak($validated['text'], $validated['voice'], (string) ($validated['style'] ?? ''));
+        try {
+            $wav = $synth->speak($validated['text'], $validated['voice'], (string) ($validated['style'] ?? ''));
+        } catch (AIQuotaExceededException $e) {
+            // Shown on Plan & usage until Google said to retry.
+            $this->usage->rememberVoiceLimit($user, $e->getMessage(), $e->retryAfterSeconds);
+            throw $e;
+        }
+        $this->usage->clearVoiceLimit($user);
         $this->usage->record($user, UsageRecord::ACTION_AI_REQUEST, 1, 'requests', null, ['provider' => 'editor-speech', 'model' => $synth->model(), 'characters' => mb_strlen($validated['text'])]);
+
+        return response($wav, 200, ['Content-Type' => 'audio/wav', 'Cache-Control' => 'no-store']);
+    }
+
+    /**
+     * One part of a conversation voice-over: one or two speakers (Gemini's multi-speaker limit) and
+     * their lines, as one WAV. Longer casts and scripts are cut into parts by the editor.
+     */
+    public function dialogue(Request $request): Response|JsonResponse
+    {
+        $validated = $request->validate([
+            'speakers' => ['required', 'array', 'min:1', 'max:'.GeminiSpeechSynthesizer::MAX_DIALOGUE_SPEAKERS],
+            'speakers.*.name' => ['required', 'string', 'max:40', 'distinct'],
+            'speakers.*.voice' => ['required', 'string', 'regex:/^[A-Za-z0-9_\-]{1,80}$/'],
+            'speakers.*.style' => ['nullable', 'string', 'max:120'],
+            'turns' => ['required', 'array', 'min:1', 'max:200'],
+            'turns.*.speaker' => ['required', 'string', Rule::in(array_column((array) $request->input('speakers', []), 'name'))],
+            'turns.*.text' => ['required', 'string', 'max:3000'],
+            'turns.*.style' => ['nullable', 'string', 'max:120'],
+        ]);
+        $characters = array_sum(array_map(fn ($t) => mb_strlen($t['text']), $validated['turns']));
+        if ($characters > 3000) {
+            throw ValidationException::withMessages(['turns' => 'This conversation part is too long (at most 3000 characters).']);
+        }
+        /** @var User $user */
+        $user = $request->user();
+        $this->usage->ensureCanUseEditorAi($user);
+        $synth = $this->providers->speechForUser($user);
+        $this->usage->ensureCanRequestAI($user);
+        $wav = $synth->speakDialogue($validated['speakers'], $validated['turns']);
+        $this->usage->record($user, UsageRecord::ACTION_AI_REQUEST, 1, 'requests', null, ['provider' => 'editor-dialogue', 'model' => $synth->model(), 'characters' => $characters, 'speakers' => count($validated['speakers'])]);
 
         return response($wav, 200, ['Content-Type' => 'audio/wav', 'Cache-Control' => 'no-store']);
     }

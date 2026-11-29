@@ -200,6 +200,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/transcribe', [VideoEditorAiController::class, 'transcribe']);
         Route::post('/text', [VideoEditorAiController::class, 'text']);
         Route::post('/speech', [VideoEditorAiController::class, 'speech']);
+        Route::post('/dialogue', [VideoEditorAiController::class, 'dialogue']);
         Route::get('/voices', [VideoEditorAiController::class, 'voices']);
     });
 

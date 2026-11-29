@@ -36,6 +36,19 @@ export interface VoiceOption {
   gender: string | null;
 }
 
+/** A character in a conversation voice-over. */
+export interface DialogueSpeaker {
+  name: string;
+  voice: string;
+  style?: string;
+}
+
+/** One line of a conversation, said by the character named `speaker`. */
+export interface DialogueTurn {
+  speaker: string;
+  text: string;
+}
+
 /** AI Studio's prebuilt voices, shown until (or if) the live list can't be loaded. */
 export const BUILT_IN_VOICES: VoiceOption[] = (
   [
@@ -121,6 +134,12 @@ export const aiService = {
   async voices(): Promise<VoiceOption[]> {
     const res = await apiClient.get<ApiResponse<{ voices: VoiceOption[] }>>('/video-editor/ai/voices', { silent: true });
     return res.data.data?.voices?.length ? res.data.data.voices : BUILT_IN_VOICES;
+  },
+
+  /** One part of a conversation: one or two speakers and their lines, as one WAV. */
+  async dialogue(speakers: DialogueSpeaker[], turns: DialogueTurn[]): Promise<Blob> {
+    const res = await apiClient.post<Blob>('/video-editor/ai/dialogue', { speakers, turns }, { timeout: AI_TIMEOUT, silent: true, responseType: 'blob' });
+    return res.data;
   },
 
   async speech(text: string, voice: string, style: string): Promise<Blob> {

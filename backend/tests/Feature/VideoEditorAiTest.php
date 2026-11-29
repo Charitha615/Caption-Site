@@ -4,12 +4,15 @@ namespace Tests\Feature;
 
 use App\Exceptions\AIProviderException;
 use App\Models\UsageRecord;
+use App\Models\User;
+use App\Services\AI\AIProviderFactory;
 use App\Services\AI\GeminiSpeechSynthesizer;
 use App\Services\AI\GeminiTextAssistant;
 use App\Services\Usage\UsageService;
 use App\Support\Wav;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -91,6 +94,35 @@ class VideoEditorAiTest extends TestCase
         $this->assertStringStartsWith('RIFF', $response->getContent());
     }
 
+    public function test_plan_and_usage_shows_ai_voices_and_googles_daily_limit_until_a_voice_works_again(): void
+    {
+        [, $headers] = $this->userWithToken(['plan' => 'pro', 'plan_expires_at' => now()->addMonth()]);
+        config(['ai.gemini.tts_fallback_model' => '']);
+        $this->mock(AIProviderFactory::class, fn ($m) => $m->shouldReceive('speechForUser')->andReturnUsing(fn () => new GeminiSpeechSynthesizer('test-key', 'tts-main')));
+        Http::fake(['*/interactions' => Http::sequence()
+            ->push(['error' => ['code' => 429, 'message' => 'Rate limit exceeded (limit: 10 requests per day on Free Tier). Please retry in 15m52s.']], 429)
+            ->push(['output_audio' => ['data' => base64_encode(str_repeat("\1\0", 2400))]])]);
+        $speak = fn () => $this->withHeaders($headers)->post('/api/video-editor/ai/speech', ['text' => 'Hello', 'voice' => 'Kore'], ['Accept' => 'application/json']);
+        $voices = fn () => $this->withHeaders($headers)->getJson('/api/usage')->assertOk()->json('data.usage.ai_voices');
+
+        $this->assertSame(['used_today' => 0, 'free_daily_limit' => 10, 'limited_until' => null, 'message' => null], $voices());
+
+        $speak()->assertStatus(502)->assertJsonPath('code', 'ai_provider_error');
+        $limited = $voices();
+        $this->assertStringContainsString('daily limit for AI voices', $limited['message']);
+        $this->assertEqualsWithDelta(now()->addSeconds(952)->timestamp, Carbon::parse($limited['limited_until'])->timestamp, 5);
+
+        // Once a voice works again, the warning goes and the voice is counted.
+        $speak()->assertOk();
+        $this->assertSame(['used_today' => 1, 'free_daily_limit' => 10, 'limited_until' => null, 'message' => null], $voices());
+
+        // A remembered limit disappears by itself when its time has passed.
+        app(UsageService::class)->rememberVoiceLimit(User::first(), 'Limited', 60);
+        $this->travel(2)->minutes();
+        app(UsageService::class)->forget(User::first()->id);
+        $this->assertNull($voices()['limited_until']);
+    }
+
     public function test_gemini_text_assistant_reads_json_answers_and_rejects_mismatched_line_counts(): void
     {
         Http::fake([
@@ -142,6 +174,38 @@ class VideoEditorAiTest extends TestCase
         $this->assertSame('tts-lite', $synth->model());
     }
 
+    public function test_a_used_up_daily_voice_quota_gives_a_clear_message_without_retrying(): void
+    {
+        config(['ai.gemini.tts_fallback_model' => 'tts-lite']);
+        $error = fn (string $model) => ['error' => ['code' => 429, 'message' => "Rate limit exceeded for model {$model} (limit: 10 requests per day on Free Tier). Please retry in 15m52s or upgrade your tier at https://ai.dev/rate-limit."]];
+        Http::fake(['*/interactions' => Http::sequence()->push($error('tts-main'), 429)->push($error('tts-lite'), 429)]);
+
+        try {
+            (new GeminiSpeechSynthesizer('test-key', 'tts-main'))->speak('Hello', 'Kore');
+            $this->fail('Expected the quota error.');
+        } catch (AIProviderException $e) {
+            $this->assertStringContainsString('daily limit for AI voices', $e->getMessage());
+            $this->assertStringContainsString('Try again in about 16 minutes', $e->getMessage());
+            $this->assertStringContainsString('Google AI Studio', $e->getMessage());
+        }
+
+        // One request per model: a daily quota is not retried.
+        Http::assertSentCount(2);
+    }
+
+    public function test_short_term_voice_limits_have_their_own_message(): void
+    {
+        $this->assertSame(
+            'Google is limiting AI voice requests on your API key right now. Please try again in about a minute.',
+            GeminiSpeechSynthesizer::rateLimitMessage('Resource exhausted. Please retry in 20s.'),
+        );
+        $this->assertSame(
+            'Google is limiting AI voice requests on your API key right now. Please wait a minute and try again.',
+            GeminiSpeechSynthesizer::rateLimitMessage('Too many requests'),
+        );
+        $this->assertStringContainsString('Try again tomorrow', GeminiSpeechSynthesizer::rateLimitMessage('Quota exceeded: GenerateRequestsPerDayPerProjectPerModel-FreeTier'));
+    }
+
     public function test_voices_come_from_google_with_the_built_in_list_as_fallback(): void
     {
         Http::fake(['*/voices*' => Http::sequence()
@@ -155,5 +219,76 @@ class VideoEditorAiTest extends TestCase
         [, $headers] = $this->userWithToken();
         $this->withHeaders($headers)->getJson('/api/video-editor/ai/voices')
             ->assertOk()->assertJsonCount(30, 'data.voices')->assertJsonPath('data.voices.2', ['id' => 'Charon', 'name' => 'Charon', 'description' => 'Informative', 'gender' => null]);
+    }
+
+    public function test_a_conversation_part_comes_back_as_one_wav_for_pro_and_is_counted(): void
+    {
+        [$user, $headers] = $this->userWithToken(['plan' => 'pro', 'plan_expires_at' => now()->addMonth()]);
+
+        $response = $this->withHeaders($headers)->post('/api/video-editor/ai/dialogue', [
+            'speakers' => [['name' => 'නිමල්', 'voice' => 'Puck'], ['name' => 'Maya', 'voice' => 'Kore', 'style' => 'cheerful']],
+            'turns' => [['speaker' => 'නිමල්', 'text' => 'ආයුබෝවන්!'], ['speaker' => 'Maya', 'text' => 'Hi Nimal!']],
+        ], ['Accept' => 'application/json']);
+
+        $response->assertOk()->assertHeader('Content-Type', 'audio/wav');
+        $this->assertStringStartsWith('RIFF', $response->getContent());
+        $this->assertSame(1, UsageRecord::where('user_id', $user->id)->where('metadata->provider', 'editor-dialogue')->count());
+    }
+
+    public function test_a_conversation_part_needs_pro_and_a_valid_cast(): void
+    {
+        $body = [
+            'speakers' => [['name' => 'A', 'voice' => 'Puck'], ['name' => 'B', 'voice' => 'Kore']],
+            'turns' => [['speaker' => 'A', 'text' => 'Hello']],
+        ];
+        [, $free] = $this->userWithToken();
+        $this->withHeaders($free)->postJson('/api/video-editor/ai/dialogue', $body)->assertStatus(402);
+
+        [, $pro] = $this->userWithToken(['plan' => 'pro', 'plan_expires_at' => now()->addMonth()]);
+        // A third speaker in one part (Gemini takes two), a line by someone not in the cast, a repeated name, too many characters.
+        $this->withHeaders($pro)->postJson('/api/video-editor/ai/dialogue', [...$body, 'speakers' => [...$body['speakers'], ['name' => 'C', 'voice' => 'Leda']]])
+            ->assertStatus(422)->assertJsonValidationErrors('speakers');
+        $this->withHeaders($pro)->postJson('/api/video-editor/ai/dialogue', [...$body, 'turns' => [['speaker' => 'Z', 'text' => 'Hi']]])
+            ->assertStatus(422)->assertJsonValidationErrors('turns.0.speaker');
+        $this->withHeaders($pro)->postJson('/api/video-editor/ai/dialogue', [...$body, 'speakers' => [['name' => 'A', 'voice' => 'Puck'], ['name' => 'A', 'voice' => 'Kore']]])
+            ->assertStatus(422)->assertJsonValidationErrors('speakers.0.name');
+        $this->withHeaders($pro)->postJson('/api/video-editor/ai/dialogue', [...$body, 'turns' => [['speaker' => 'A', 'text' => str_repeat('a', 2000)], ['speaker' => 'B', 'text' => str_repeat('b', 1500)]]])
+            ->assertStatus(422)->assertJsonValidationErrors('turns');
+    }
+
+    public function test_gemini_dialogue_sends_one_tagged_turn_per_line_and_a_voice_per_speaker(): void
+    {
+        $wav = Wav::fromPcm16(str_repeat("\1\0", 24000), 24000);
+        Http::fake(['*/interactions' => Http::response(['status' => 'completed', 'steps' => [
+            ['type' => 'model_output', 'content' => [['type' => 'audio', 'data' => base64_encode($wav)]]],
+        ]])]);
+        $synth = new GeminiSpeechSynthesizer('test-key', 'tts-main');
+
+        $out = $synth->speakDialogue(
+            [['name' => 'නිමල්', 'voice' => 'Puck', 'style' => 'calm'], ['name' => 'Maya', 'voice' => 'Kore']],
+            [['speaker' => 'නිමල්', 'text' => 'ආයුබෝවන්! 🔥'], ['speaker' => 'Maya', 'text' => 'Hi!', 'style' => 'excited'], ['speaker' => 'Maya', 'text' => 'How are you?']],
+        );
+
+        $this->assertSame($wav, $out);
+        Http::assertSent(function ($request) {
+            $content = $request['input'][0]['content'];
+
+            return $request['generation_config']['speech_config'] === ['speakers' => [['speaker' => 'Speaker A', 'voice' => 'Puck'], ['speaker' => 'Speaker B', 'voice' => 'Kore']]]
+                && count($content) === 3
+                && $content[0]['text'] === 'ආයුබෝවන්!'
+                && $content[0]['annotations'][0] === ['type' => 'speech_metadata', 'speaker' => 'Speaker A', 'style' => 'calm']
+                && $content[1]['annotations'][0] === ['type' => 'speech_metadata', 'speaker' => 'Speaker B', 'style' => 'excited']
+                && $content[2]['annotations'][0] === ['type' => 'speech_metadata', 'speaker' => 'Speaker B'];
+        });
+    }
+
+    public function test_gemini_dialogue_with_one_speaker_uses_the_single_voice_form(): void
+    {
+        Http::fake(['*/interactions' => Http::response(['steps' => [['content' => [['type' => 'audio', 'data' => base64_encode(Wav::fromPcm16("\0\0", 24000))]]]]])]);
+
+        (new GeminiSpeechSynthesizer('test-key', 'tts-main'))->speakDialogue([['name' => 'Maya', 'voice' => 'Kore']], [['speaker' => 'Maya', 'text' => 'Hello'], ['speaker' => 'Maya', 'text' => 'Again']]);
+
+        Http::assertSent(fn ($request) => $request['generation_config']['speech_config'] === [['voice' => 'Kore']]
+            && $request['input'][0]['content'][0] === ['type' => 'text', 'text' => 'Hello']);
     }
 }

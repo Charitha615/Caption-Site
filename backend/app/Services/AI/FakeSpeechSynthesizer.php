@@ -17,6 +17,11 @@ class FakeSpeechSynthesizer implements SpeechSynthesizerInterface
         return GeminiSpeechSynthesizer::builtInVoices();
     }
 
+    public function speakDialogue(array $speakers, array $turns): string
+    {
+        return $this->speak(implode(' ', array_column($turns, 'text')), (string) ($speakers[0]['voice'] ?? ''));
+    }
+
     public function speak(string $text, string $voice, string $style = ''): string
     {
         $rate = 16000;
