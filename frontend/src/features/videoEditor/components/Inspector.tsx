@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { FILTER_PRESETS } from '../filters';
 import {
-  DEFAULT_CHROMA, DEFAULT_FILTER, DEFAULT_TRANSFORM, FONTS, SHAPE_ANIMATIONS, SHAPE_TYPES, isProShape, KEY_EPSILON, MAX_SPEED, MIN_SPEED, NO_CROP, SPEEDS, TRANSITIONS,
+  DEFAULT_CHROMA, DEFAULT_FILTER, DEFAULT_JOIN, DEFAULT_TRANSFORM, FONTS, JOINS, MAX_JOIN_DURATION, joinPartner, type JoinType, SHAPE_ANIMATIONS, SHAPE_TYPES, isProShape, KEY_EPSILON, MAX_SPEED, MIN_SPEED, NO_CROP, SPEEDS, TRANSITIONS,
   clipEnd, formatTime, transformAt,
   type AnimProp, type Clip, type Crop, type FilterPresetId, type ShapeType, type TextAlign, type TextAnimation, type Transition, type TransitionType,
 } from '../model';
@@ -183,12 +183,46 @@ function TransitionPicker({ label, value, onChange, maxDuration }: {
   );
 }
 
+/** The transition from the clip that ends where the selected one starts. */
+function JoinPicker({ clip, fromDuration }: { clip: Clip; fromDuration: number }) {
+  const { setJoin } = useVideoEditorStore.getState();
+  const join = clip.join;
+  const maxDuration = Math.max(0.1, Math.min(MAX_JOIN_DURATION, fromDuration));
+  return (
+    <div className="ve-transition">
+      <label className="ve-field">
+        <span>From the clip before</span>
+        <select
+          className="ve-select"
+          value={join?.type ?? 'none'}
+          onChange={(e) => {
+            const type = e.target.value as JoinType | 'none';
+            setJoin(clip.id, type === 'none' ? null : { ...(join ?? DEFAULT_JOIN), type });
+          }}
+        >
+          <option value="none">None (straight cut)</option>
+          {JOINS.map((j) => <option key={j.id} value={j.id}>{j.label}</option>)}
+        </select>
+      </label>
+      {join && (
+        <Slider label="Length" value={Math.min(join.duration, maxDuration)} min={0.1} max={maxDuration} step={0.1} format={secs} onChange={(v) => setJoin(clip.id, { duration: v })} />
+      )}
+      <p className="ve-panel-hint">Blends the end of the clip before into this one. You can also click the ◇ between two clips on the timeline.</p>
+    </div>
+  );
+}
+
 /** Properties of the selected clip. */
 export function Inspector() {
   const clip = useVideoEditorStore((s) => s.clips.find((c) => c.id === s.selectedId));
   const media = useVideoEditorStore((s) => s.media);
   const fonts = useVideoEditorStore((s) => s.fonts);
   const selectedCount = useVideoEditorStore((s) => s.selectedIds.filter((id) => s.clips.some((c) => c.id === id)).length);
+  /** Length of the clip that ends where the selected one starts (0 when nothing touches it). */
+  const fromDuration = useVideoEditorStore((s) => {
+    const selected = s.clips.find((c) => c.id === s.selectedId);
+    return selected ? joinPartner(s.clips, selected)?.duration ?? 0 : 0;
+  });
   const plan = usePlan();
   const behindLocked = plan.known && !plan.features.premium_styles;
   const { updateClip, deleteSelected, duplicateSelected, addZoomMotion, clearKeyframes, detachAudio, toggleClipMute, rippleDeleteSelected, select } = useVideoEditorStore.getState();
@@ -518,6 +552,12 @@ export function Inspector() {
               <p className="ve-panel-hint">Put this clip on a track above the new background.</p>
             </>
           )}
+        </Section>
+      )}
+
+      {isVisual && fromDuration > 0 && (
+        <Section title="Transition between clips" defaultOpen={!!clip.join}>
+          <JoinPicker clip={clip} fromDuration={fromDuration} />
         </Section>
       )}
 

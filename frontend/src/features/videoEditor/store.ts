@@ -4,8 +4,8 @@ import { forgetFilmstrip } from './filmstrip';
 import { forgetCustomFonts, type CustomFont } from './customFonts';
 import {
   DEFAULT_CHROMA, DEFAULT_FILTER, DEFAULT_TEXT_STYLE, DEFAULT_TRANSFORM, IMAGE_DEFAULT_DURATION, KEY_EPSILON, MIN_CLIP_DURATION,
-  NO_TRANSITION, TEXT_DEFAULT_DURATION,
-  clipEnd, hasSource, retimeKeyframes, sourceLimit, splitKeyframes, trackKindFor, transformAt, uid, withKeyframe,
+  NO_TRANSITION, TEXT_DEFAULT_DURATION, DEFAULT_JOIN,
+  clipEnd, joinPartner, motionKeyframes, type JoinTransition, type MotionPreset, hasSource, retimeKeyframes, sourceLimit, splitKeyframes, trackKindFor, transformAt, uid, withKeyframe,
   type AnimProp, type AspectRatio, type ChromaKey, type Clip, type Fill, type FilterSettings, type Keyframes, type MediaItem,
   type ClipWord, type Stabilization, type TextStyle, type Track, type TrackKind, type Transform, type Transition,
   DEFAULT_SHAPE, type ShapeStyle,
@@ -144,6 +144,8 @@ export interface VideoEditorState extends Snapshot {
    * clears the fades and in/out transitions at that cut, which would otherwise dip to black.
    */
   setJoin: (id: string, join: Partial<JoinTransition> | null) => void;
+  /** The same transition (or none) at every cut between touching clips, as one undo step. */
+  setJoinEverywhere: (join: JoinTransition | null) => void;
   /** Mutes or unmutes one clip's sound. */
   toggleClipMute: (id: string) => void;
   /** Copies a video clip's sound to its own audio clip and silences the video clip. */
@@ -585,8 +587,13 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
       if (!clip) return;
       record();
       lastEdit = { id: '', at: 0 };
-      const keyframes = { scale: [], x: [], y: [], ...motionKeyframes(preset, clip.duration, clip.transform.scale) };
-      mapClip(id, (c) => applyPatch(c, { keyframes, transform: { x: 0, y: 0 } }, get().media));
+      const motion = motionKeyframes(preset, clip.duration, clip.transform.scale);
+      // Pans replace the position too; zooms keep the picture where it is.
+      const moves = !!(motion.x || motion.y);
+      const patch: ClipPatch = moves
+        ? { keyframes: { scale: [], x: [], y: [], ...motion }, transform: { x: 0, y: 0 } }
+        : { keyframes: motion };
+      mapClip(id, (c) => applyPatch(c, patch, get().media));
     },
 
     setJoin: (id, join) => {
@@ -606,6 +613,24 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
           if (c.id === id) return applyPatch(c, { join, fadeIn: 0, transitionIn: { type: 'none' } }, media);
           if (c.id === from!.id) return applyPatch(c, { fadeOut: 0, transitionOut: { type: 'none' } }, media);
           return c;
+        }),
+      }));
+    },
+
+    setJoinEverywhere: (join) => {
+      const { clips, media } = get();
+      const pairs = clips.map((b) => [joinPartner(clips, b), b] as const).filter((p): p is readonly [Clip, Clip] => !!p[0]);
+      if (pairs.length === 0) return;
+      record();
+      lastEdit = { id: '', at: 0 };
+      const into = new Set(pairs.map(([, b]) => b.id));
+      const outOf = new Set(pairs.map(([a]) => a.id));
+      set((s) => ({
+        clips: s.clips.map((c) => {
+          let next = c;
+          if (into.has(c.id)) next = applyPatch(next, join ? { join: { ...join }, fadeIn: 0, transitionIn: { type: 'none' } } : { join: null }, media);
+          if (join && outOf.has(c.id)) next = applyPatch(next, { fadeOut: 0, transitionOut: { type: 'none' } }, media);
+          return next;
         }),
       }));
     },

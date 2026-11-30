@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, Film, Image as ImageIcon, Music, Palette, Shapes, Sparkles, Trash2, Type, Volume2, VolumeX, X } from 'lucide-react';
-import { ANIM_PROPS, clipEnd, formatTime, trackGaps, type Clip, type MediaItem, type Track, type TrackKind } from '../model';
+import { Blend, Eye, EyeOff, Film, Image as ImageIcon, Music, Palette, Shapes, Sparkles, Trash2, Type, Volume2, VolumeX, X } from 'lucide-react';
+import { ANIM_PROPS, DEFAULT_JOIN, JOINS, clipEnd, formatTime, joinLength, trackGaps, trackJoints, type Clip, type MediaItem, type Track, type TrackKind } from '../model';
 import { totalDuration, useVideoEditorStore } from '../store';
 import { FRAME_H, useFilmstrip } from '../filmstrip';
 import { TimelineContextMenu, type TimelineMenuState } from './TimelineContextMenu';
@@ -155,7 +155,7 @@ export function Timeline() {
   const snap = useVideoEditorStore((s) => s.snap);
   const {
     setPlayhead, select, commit, moveClip, trimClip, addMediaClip, addTrack, toggleTrack, toggleClipMute, removeTrack, moveClipToNewTrack, closeGap,
-    toggleSelect, selectMany, setClipStarts,
+    toggleSelect, selectMany, setClipStarts, setJoin,
   } = useVideoEditorStore.getState();
   /** While a clip is dragged: whether it is over one of the "new track" areas. */
   const [newTrackHint, setNewTrackHint] = useState<'top' | 'bottom' | null>(null);
@@ -472,6 +472,29 @@ export function Timeline() {
               }}
               onDrop={(e) => onDrop(e, track)}
             >
+              {track.kind !== 'audio' && trackJoints(clips, track.id).map(([, b]) => {
+                const length = joinLength(clips, b);
+                const label = b.join ? JOINS.find((j) => j.id === b.join!.type)?.label ?? 'Transition' : null;
+                return (
+                  <div key={`joint-${b.id}`} className={`ve-joint ${b.join ? 'is-on' : ''}`} style={{ left: b.start * zoom }}>
+                    {length > 0 && <span className="ve-joint-span" style={{ width: length * zoom }} aria-hidden="true" />}
+                    <button
+                      type="button"
+                      className="ve-joint-btn"
+                      aria-label={label ? `${label} transition between clips on ${track.name}: edit` : `Add a transition between clips on ${track.name}`}
+                      title={label ? `${label} (click to edit on the right)` : 'Add a transition between these clips'}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (!b.join) setJoin(b.id, { ...DEFAULT_JOIN });
+                        select(b.id);
+                      }}
+                    >
+                      <Blend size={12} aria-hidden="true" />
+                    </button>
+                  </div>
+                );
+              })}
               {trackGaps(clips, track.id).map(([from, to]) => (
                 <div key={`gap-${from}`} className="ve-gap" style={{ left: from * zoom, width: (to - from) * zoom }}>
                   {(to - from) * zoom >= 26 && (

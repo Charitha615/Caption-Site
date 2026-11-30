@@ -424,6 +424,23 @@
 }
 .ve-gap:hover .ve-gap-btn, .ve-gap-btn:focus-visible { opacity: 1; }
 
+/* Transitions between touching clips */
+.ve-joint { position: absolute; top: 5px; bottom: 5px; width: 0; z-index: 4; pointer-events: none; }
+.ve-joint-span {
+  position: absolute; top: 0; bottom: 0; right: 0; border-radius: 8px 0 0 8px;
+  background: linear-gradient(to right, transparent, rgba(139, 92, 246, 0.5)); border-right: 2px solid var(--ve-accent);
+}
+.ve-joint-btn {
+  position: absolute; top: 50%; left: 0; transform: translate(-50%, -50%); display: grid; place-items: center;
+  width: 22px; height: 22px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 6px;
+  background: rgba(20, 20, 28, 0.85); color: #fff; cursor: pointer; pointer-events: auto;
+  opacity: 0; transition: opacity 0.12s, background 0.12s;
+}
+.ve-lane:hover .ve-joint-btn, .ve-joint-btn:focus-visible, .ve-joint.is-on .ve-joint-btn { opacity: 1; }
+.ve-joint.is-on .ve-joint-btn { background: var(--ve-accent); border-color: #fff; }
+.ve-joint-btn:hover { background: var(--ve-accent); }
+@media (hover: none) { .ve-joint-btn { opacity: 1; } }
+
 /* Box selection on the timeline */
 .ve-marquee { position: absolute; z-index: 6; border: 1px solid var(--ve-accent); background: rgba(139, 92, 246, 0.15); border-radius: 3px; pointer-events: none; }
 .ve-multi { display: flex; flex-direction: column; gap: 10px; }
@@ -682,3 +699,81 @@ button.ve-cloud { border: 0; background: none; font: inherit; cursor: pointer; }
 .ve-studio-btn { display: inline-flex; align-items: center; gap: 6px; }
 .ve-sub-missing { display: grid; gap: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(250, 204, 21, 0.4); background: rgba(250, 204, 21, 0.08); }
 .ve-sub-missing p { margin: 0; }
+
+/* ---------- Effects panel: tiles that play their effect on hover ---------- */
+.ve-panel-subtitle { margin: 6px 0 0; font-size: 0.82rem; font-weight: 700; color: var(--editor-text); }
+.ve-fx-art { padding: 0; }
+.ve-fx-a, .ve-fx-b, .ve-fx-dip { position: absolute; inset: 0; overflow: hidden; }
+.ve-fx-a img, .ve-fx-b img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ve-fx-fallback { position: absolute; inset: 0; }
+.ve-fx-fallback.is-a { background: linear-gradient(135deg, #f97316, #db2777); }
+.ve-fx-fallback.is-b { background: linear-gradient(135deg, #0ea5e9, #8b5cf6); }
+.ve-fx-art.is-join .ve-fx-b img { filter: hue-rotate(160deg) saturate(1.3); }
+.ve-fx-dip { opacity: 0; pointer-events: none; }
+.ve-fx-art * { animation-duration: 1.6s; animation-iteration-count: infinite; animation-timing-function: ease-in-out; animation-play-state: paused; }
+.ve-tile:hover .ve-fx-art *, .ve-tile:focus-visible .ve-fx-art * { animation-play-state: running; }
+@media (prefers-reduced-motion: reduce) { .ve-fx-art * { animation: none !important; } }
+
+/* Motion */
+.fx-zoom-in .ve-fx-a { animation-name: ve-fx-zoom-in; }
+.fx-zoom-out .ve-fx-a { animation-name: ve-fx-zoom-out; }
+.fx-pan-left .ve-fx-a { animation-name: ve-fx-pan-left; }
+.fx-pan-right .ve-fx-a { animation-name: ve-fx-pan-right; }
+.fx-pan-up .ve-fx-a { animation-name: ve-fx-pan-up; }
+.fx-pan-down .ve-fx-a { animation-name: ve-fx-pan-down; }
+.fx-ken-burns .ve-fx-a { animation-name: ve-fx-ken-burns; }
+@keyframes ve-fx-zoom-in { from { transform: scale(1); } to { transform: scale(1.3); } }
+@keyframes ve-fx-zoom-out { from { transform: scale(1.3); } to { transform: scale(1); } }
+@keyframes ve-fx-pan-left { from { transform: scale(1.3) translateX(8%); } to { transform: scale(1.3) translateX(-8%); } }
+@keyframes ve-fx-pan-right { from { transform: scale(1.3) translateX(-8%); } to { transform: scale(1.3) translateX(8%); } }
+@keyframes ve-fx-pan-up { from { transform: scale(1.3) translateY(8%); } to { transform: scale(1.3) translateY(-8%); } }
+@keyframes ve-fx-pan-down { from { transform: scale(1.3) translateY(-8%); } to { transform: scale(1.3) translateY(8%); } }
+@keyframes ve-fx-ken-burns { from { transform: scale(1.05) translate(-3%, 2%); } to { transform: scale(1.35) translate(4%, -3%); } }
+
+/* Fades */
+.fx-fade-in .ve-fx-a { animation-name: ve-fx-fade-in; }
+.fx-fade-out .ve-fx-a { animation-name: ve-fx-fade-out; }
+.fx-fade-both .ve-fx-a { animation-name: ve-fx-fade-both; }
+@keyframes ve-fx-fade-in { from { opacity: 0; } 60%, to { opacity: 1; } }
+@keyframes ve-fx-fade-out { from, 40% { opacity: 1; } to { opacity: 0; } }
+@keyframes ve-fx-fade-both { from { opacity: 0; } 35%, 65% { opacity: 1; } to { opacity: 0; } }
+
+/* Transitions between clips: B over A */
+.ve-fx-art.is-join .ve-fx-b { opacity: 0; }
+.ve-fx-art.is-join * { animation-direction: alternate; }
+.fx-dissolve .ve-fx-b { animation-name: ve-fx-dissolve; }
+.fx-dip-black .ve-fx-dip { background: #000; animation-name: ve-fx-dip; }
+.fx-dip-black .ve-fx-b, .fx-dip-white .ve-fx-b { animation-name: ve-fx-dip-b; }
+.fx-dip-white .ve-fx-dip { background: #fff; animation-name: ve-fx-dip; }
+.fx-push-left .ve-fx-a { animation-name: ve-fx-out-left; } .fx-push-left .ve-fx-b { animation-name: ve-fx-in-right; }
+.fx-push-right .ve-fx-a { animation-name: ve-fx-out-right; } .fx-push-right .ve-fx-b { animation-name: ve-fx-in-left; }
+.fx-push-up .ve-fx-a { animation-name: ve-fx-out-up; } .fx-push-up .ve-fx-b { animation-name: ve-fx-in-down; }
+.fx-push-down .ve-fx-a { animation-name: ve-fx-out-down; } .fx-push-down .ve-fx-b { animation-name: ve-fx-in-up; }
+.fx-wipe-left .ve-fx-b { animation-name: ve-fx-wipe-left; }
+.fx-wipe-right .ve-fx-b { animation-name: ve-fx-wipe-right; }
+.fx-circle .ve-fx-b { animation-name: ve-fx-circle; }
+.fx-zoom-in.is-join .ve-fx-a { animation-name: ve-fx-zoom-away; } .fx-zoom-in.is-join .ve-fx-b { animation-name: ve-fx-grow-in; }
+.fx-zoom-out.is-join .ve-fx-a { animation-name: ve-fx-shrink-away; } .fx-zoom-out.is-join .ve-fx-b { animation-name: ve-fx-shrink-in; }
+.fx-blur .ve-fx-a { animation-name: ve-fx-blur-out; } .fx-blur .ve-fx-b { animation-name: ve-fx-blur-in; }
+.fx-spin .ve-fx-b { animation-name: ve-fx-spin-in; }
+@keyframes ve-fx-dissolve { from, 15% { opacity: 0; } 85%, to { opacity: 1; } }
+@keyframes ve-fx-dip { from, 10% { opacity: 0; } 50% { opacity: 1; } 90%, to { opacity: 0; } }
+@keyframes ve-fx-dip-b { from, 49% { opacity: 0; } 51%, to { opacity: 1; } }
+@keyframes ve-fx-out-left { from, 15% { transform: none; } 85%, to { transform: translateX(-100%); } }
+@keyframes ve-fx-out-right { from, 15% { transform: none; } 85%, to { transform: translateX(100%); } }
+@keyframes ve-fx-out-up { from, 15% { transform: none; } 85%, to { transform: translateY(-100%); } }
+@keyframes ve-fx-out-down { from, 15% { transform: none; } 85%, to { transform: translateY(100%); } }
+@keyframes ve-fx-in-right { from, 15% { opacity: 1; transform: translateX(100%); } 85%, to { opacity: 1; transform: none; } }
+@keyframes ve-fx-in-left { from, 15% { opacity: 1; transform: translateX(-100%); } 85%, to { opacity: 1; transform: none; } }
+@keyframes ve-fx-in-down { from, 15% { opacity: 1; transform: translateY(100%); } 85%, to { opacity: 1; transform: none; } }
+@keyframes ve-fx-in-up { from, 15% { opacity: 1; transform: translateY(-100%); } 85%, to { opacity: 1; transform: none; } }
+@keyframes ve-fx-wipe-left { from, 15% { opacity: 1; clip-path: inset(0 0 0 100%); } 85%, to { opacity: 1; clip-path: inset(0); } }
+@keyframes ve-fx-wipe-right { from, 15% { opacity: 1; clip-path: inset(0 100% 0 0); } 85%, to { opacity: 1; clip-path: inset(0); } }
+@keyframes ve-fx-circle { from, 15% { opacity: 1; clip-path: circle(0 at 50% 50%); } 85%, to { opacity: 1; clip-path: circle(75% at 50% 50%); } }
+@keyframes ve-fx-zoom-away { from, 15% { transform: none; opacity: 1; } 85%, to { transform: scale(1.4); opacity: 0; } }
+@keyframes ve-fx-grow-in { from, 15% { transform: scale(0.6); opacity: 0; } 85%, to { transform: none; opacity: 1; } }
+@keyframes ve-fx-shrink-away { from, 15% { transform: none; opacity: 1; } 85%, to { transform: scale(0.6); opacity: 0; } }
+@keyframes ve-fx-shrink-in { from, 15% { transform: scale(1.4); opacity: 0; } 85%, to { transform: none; opacity: 1; } }
+@keyframes ve-fx-blur-out { from, 15% { filter: none; } 85%, to { filter: blur(8px); } }
+@keyframes ve-fx-blur-in { from, 15% { filter: blur(8px); opacity: 0; } 85%, to { filter: none; opacity: 1; } }
+@keyframes ve-fx-spin-in { from, 15% { transform: rotate(-180deg) scale(0.05); opacity: 0; } 85%, to { transform: none; opacity: 1; } }

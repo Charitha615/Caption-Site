@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle, AlignHorizontalJustifyStart, Bug, ArrowLeft, Check, CloudOff, FilePlus2, Loader2, AudioLines, Bot, Captions, Camera, Copy, Download, FolderOpen, Magnet, Maximize2, Pause, Play, Redo2, Scissors,
   Shapes, SkipBack, Sparkles, Trash2, Type, Undo2, Unlink, UploadCloud, ZoomIn, ZoomOut, Eraser, RotateCcw, Cloud, ArrowLeftRight, Minimize2,
+  WandSparkles,
 } from 'lucide-react';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { Modal } from '../../components/Modal/Modal';
@@ -19,6 +20,7 @@ import { Preview } from '../../features/videoEditor/components/Preview';
 import { Timeline } from '../../features/videoEditor/components/Timeline';
 import { MediaPanel } from '../../features/videoEditor/components/MediaPanel';
 import { ElementsPanel, FiltersPanel, TextPanel } from '../../features/videoEditor/components/LibraryPanels';
+import { EffectsPanel } from '../../features/videoEditor/components/EffectsPanel';
 import { Inspector } from '../../features/videoEditor/components/Inspector';
 import { AudioPanel } from '../../features/videoEditor/components/AudioPanel';
 import { SubtitlesPanel } from '../../features/videoEditor/components/SubtitlesPanel';
@@ -35,7 +37,7 @@ import { toAppError } from '../../services/errors';
 import { ReportIssueDialog } from '../../features/support/ReportIssueDialog';
 import '../../features/videoEditor/videoEditor.css';
 
-type Tab = 'media' | 'subtitles' | 'text' | 'audio' | 'ai' | 'elements' | 'filters';
+type Tab = 'media' | 'subtitles' | 'text' | 'audio' | 'ai' | 'elements' | 'effects' | 'filters';
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'media', label: 'Media', icon: <FolderOpen size={18} aria-hidden="true" /> },
@@ -44,6 +46,7 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'audio', label: 'Audio', icon: <AudioLines size={18} aria-hidden="true" /> },
   { id: 'ai', label: 'AI tools', icon: <Bot size={18} aria-hidden="true" /> },
   { id: 'elements', label: 'Elements', icon: <Shapes size={18} aria-hidden="true" /> },
+  { id: 'effects', label: 'Effects', icon: <WandSparkles size={18} aria-hidden="true" /> },
   { id: 'filters', label: 'Filters', icon: <Sparkles size={18} aria-hidden="true" /> },
 ];
 
@@ -512,6 +515,7 @@ function Editor() {
           {tab === 'subtitles' && <SubtitlesPanel />}
           {tab === 'ai' && <AiToolsPanel />}
           {tab === 'elements' && <ElementsPanel />}
+          {tab === 'effects' && <EffectsPanel />}
           {tab === 'filters' && <FiltersPanel />}
         </section>
         <main ref={fullscreen.ref} className={`ve-center ${fullscreen.active ? 'is-fullscreen' : ''} ${fullscreen.filled ? 'is-window-filled' : ''}`}>
