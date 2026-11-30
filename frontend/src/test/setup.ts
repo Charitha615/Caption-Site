@@ -20,3 +20,6 @@ if (!('IntersectionObserver' in globalThis)) {
   }
   (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = IntersectionObserverStub;
 }
+
+// jsdom can't draw on a canvas and logs "Not implemented" for every getContext call; code checks for null.
+HTMLCanvasElement.prototype.getContext = (() => null) as unknown as HTMLCanvasElement['getContext'];

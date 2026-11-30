@@ -226,6 +226,8 @@
   border-radius: 10px; border: 1px solid var(--ve-line); background: #000; color: #fff; font-size: 0.95rem; text-align: center;
 }
 .ve-tile-art.is-text { background: linear-gradient(160deg, #1d1140, #0b0716); font-family: 'Inter', 'Noto Sans Sinhala', sans-serif; }
+.ve-tile-art.is-shape { padding: 0; background: linear-gradient(160deg, #334155, #0f172a); }
+.ve-shape-thumb { position: absolute; inset: 0; width: 100%; height: 100%; }
 .ve-tile-art > span { padding: 1px 6px; border-radius: 4px; line-height: 1.3; }
 .ve-tile-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .ve-tile-gradient { position: absolute; inset: 0; background: linear-gradient(135deg, #f97316, #db2777 45%, #0ea5e9); }
@@ -265,6 +267,7 @@
 
 /* Timeline extras */
 .ve-clip-fill { position: absolute; inset: 0; opacity: 0.85; }
+.ve-clip-fill.is-shape { opacity: 0.45; }
 .ve-clip-fade { position: absolute; top: 0; bottom: 0; pointer-events: none; }
 .ve-clip-fade.is-in { left: 0; background: linear-gradient(to top right, rgba(0, 0, 0, 0.55) 50%, transparent 50%); }
 .ve-clip-fade.is-out { right: 0; background: linear-gradient(to top left, rgba(0, 0, 0, 0.55) 50%, transparent 50%); }

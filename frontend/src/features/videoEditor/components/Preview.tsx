@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { previewAudioContext, voiceChain } from '../audio';
 import { setRate } from '../exporter';
-import { ASPECTS, clipEnd, fadeLevel, sourceTime, type Clip, type MediaItem } from '../model';
+import { ASPECTS, clipEnd, fadeLevel, joinLength, sourceTime, type Clip, type MediaItem } from '../model';
 import { drawFrame } from '../render';
 import { previewLookup, previewVideos } from '../sources';
 import { useVideoEditorStore } from '../store';
@@ -11,7 +11,7 @@ import { loadSubjectSegmenter } from '../../../utils/subjectMask';
 const PRELOAD_SECONDS = 2;
 
 /** Keeps a <video>/<audio> element in step with the timeline (time, speed, volume with fades). */
-function useSyncedMedia(ref: React.RefObject<HTMLMediaElement | null>, clip: Clip, muted: boolean) {
+function useSyncedMedia(ref: React.RefObject<HTMLMediaElement | null>, clip: Clip, muted: boolean, lead = 0) {
   const playhead = useVideoEditorStore((s) => s.playhead);
   const playing = useVideoEditorStore((s) => s.playing);
   // Text behind the person needs the person detector; start loading it as soon as such text exists.
@@ -22,12 +22,17 @@ function useSyncedMedia(ref: React.RefObject<HTMLMediaElement | null>, clip: Cli
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const active = playhead >= clip.start && playhead < clipEnd(clip);
-    const target = active ? sourceTime(clip, playhead) : clip.offset;
+    // `lead`: a transition from the clip before shows this one's picture a little early (silent until it starts).
+    const audible = playhead >= clip.start && playhead < clipEnd(clip);
+    const shown = playhead >= clip.start - lead && playhead < clipEnd(clip);
+    const raw = sourceTime(clip, playhead);
+    // With no footage before the in-point, the first frame waits until the clip's own start.
+    const running = shown && raw >= 0;
+    const target = running ? raw : shown ? 0 : clip.offset;
     setRate(el, clip.speed);
     el.volume = Math.min(1, clip.volume * fadeLevel(clip, playhead));
-    el.muted = muted || !active;
-    if (playing && active) {
+    el.muted = muted || !audible;
+    if (playing && running) {
       // Let the element play on its own; only correct it when it drifts.
       if (Math.abs(el.currentTime - target) > 0.3 * Math.max(1, clip.speed)) el.currentTime = target;
       if (clip.denoise) void previewAudioContext()?.resume().catch(() => undefined);
@@ -36,7 +41,7 @@ function useSyncedMedia(ref: React.RefObject<HTMLMediaElement | null>, clip: Cli
       if (!el.paused) el.pause();
       if (Math.abs(el.currentTime - target) > 0.02) el.currentTime = target;
     }
-  }, [ref, clip, playhead, playing, muted]);
+  }, [ref, clip, playhead, playing, muted, lead]);
 }
 
 /**
@@ -64,9 +69,9 @@ function useVoiceCleanup(ref: React.RefObject<HTMLMediaElement | null>, enabled:
   }, [ref, enabled]);
 }
 
-function VideoSource({ clip, media, muted }: { clip: Clip; media: MediaItem; muted: boolean }) {
+function VideoSource({ clip, media, muted, lead }: { clip: Clip; media: MediaItem; muted: boolean; lead: number }) {
   const ref = useRef<HTMLVideoElement>(null);
-  useSyncedMedia(ref, clip, muted);
+  useSyncedMedia(ref, clip, muted, lead);
   useVoiceCleanup(ref, clip.denoise);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -137,7 +142,10 @@ export function Preview() {
   const byId = new Map(media.map((m) => [m.id, m]));
   const mutedTrack = new Map(tracks.map((t) => [t.id, t.muted]));
   // Elements for clips under the playhead or starting soon.
-  const sources = clips.filter((c) => (c.kind === 'video' || c.kind === 'audio') && clipEnd(c) > playhead && c.start < playhead + PRELOAD_SECONDS);
+  const leads = new Map(clips.filter((c) => c.kind === 'video' && c.join).map((c) => [c.id, joinLength(clips, c)]));
+  const sources = clips.filter(
+    (c) => (c.kind === 'video' || c.kind === 'audio') && clipEnd(c) > playhead && c.start - (leads.get(c.id) ?? 0) < playhead + PRELOAD_SECONDS,
+  );
 
   return (
     <div ref={boxRef} className="ve-preview-box">
@@ -154,7 +162,7 @@ export function Preview() {
           if (!item || item.missing || !item.url) return null;
           const muted = (mutedTrack.get(clip.trackId) ?? false) || !!clip.muted;
           return clip.kind === 'video'
-            ? <VideoSource key={`${clip.id}-${clip.denoise}`} clip={clip} media={item} muted={muted} />
+            ? <VideoSource key={`${clip.id}-${clip.denoise}`} clip={clip} media={item} muted={muted} lead={leads.get(clip.id) ?? 0} />
             : <AudioSource key={`${clip.id}-${clip.denoise}`} clip={clip} media={item} muted={muted} />;
         })}
       </div>

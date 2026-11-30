@@ -1,0 +1,306 @@
+<title>SinSub User Guide</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+Sinhala:wght@400;600;700;800&display=swap">
+<style>
+/* 1920x1080 tutorial. Every frame is a pure function of t; videos are seeked, never played. */
+:root{--ink:#07071c;--violet:#7c3aed;--violet2:#a78bfa;--blue:#60a5fa;--brand:#f97316;--white:#f5f3ff;--mute:#a5a3c9;
+  --en:Inter,"Noto Sans Sinhala",system-ui,sans-serif;--si:"Noto Sans Sinhala",Inter,system-ui,sans-serif;color-scheme:dark}
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+body{font-family:var(--en);color:var(--white)}
+#wrap{position:fixed;inset:0;display:grid;place-items:center}
+#stage{position:relative;width:1920px;height:1080px;overflow:hidden;background:var(--ink);flex:none;transform-origin:center}
+#bg{position:absolute;inset:0;background:radial-gradient(90% 90% at 15% 0%,#1b1550 0%,#0b0a26 50%,#05051a 100%)}
+#bg2{position:absolute;inset:0;background:radial-gradient(50% 60% at 95% 100%,rgba(29,78,216,.35),transparent 70%)}
+#box{position:absolute;z-index:1;left:160px;top:26px;width:1600px;height:900px;border-radius:22px;overflow:hidden;background:#0d0c22;box-shadow:0 40px 120px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.08)}
+.shot{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform,opacity}
+.shot img,.shot video{display:block}
+.ring{position:absolute;border:4px solid #a78bfa;border-radius:14px;box-shadow:0 0 0 9999px rgba(5,5,20,.42),0 0 30px rgba(167,139,250,.9)}
+.blur{position:absolute;backdrop-filter:blur(14px);background:rgba(240,240,248,.35)}
+#chip{position:absolute;left:190px;top:50px;display:flex;align-items:center;gap:14px;padding:12px 22px 12px 14px;border-radius:999px;background:rgba(10,9,30,.78);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14);font:700 24px/1 var(--en);z-index:5}
+#chip .n{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#7c3aed,#3b82f6);font:800 18px/1 Inter}
+#chip .si{font-family:var(--si);font-weight:700}
+#sub{position:absolute;left:160px;right:160px;bottom:22px;height:122px;display:flex;align-items:center;justify-content:center;text-align:center;z-index:6}
+#sub span{font:700 40px/1.35 var(--si);color:#fff;text-wrap:balance;text-shadow:0 2px 12px rgba(0,0,0,.6)}
+#mark{position:absolute;right:30px;top:24px;z-index:6}
+.logo{display:inline-flex;align-items:center;gap:.18em;font-weight:800;line-height:1}
+.logo .mark{display:grid;place-items:center;background:var(--brand);color:#fff;font-family:var(--si);font-weight:800;font-size:.95em;line-height:1.7;padding:0 .32em .06em;border-radius:.34em;letter-spacing:-.04em}
+.logo .word{font-family:Inter,sans-serif;font-weight:800;letter-spacing:-.02em;color:#fff}
+.card{position:absolute;z-index:7}
+.lab{display:inline-flex;align-items:center;gap:12px;padding:14px 26px;border-radius:999px;font:800 30px/1 var(--si)}
+.grad{background:linear-gradient(100deg,#c4b5fd,#8b5cf6 40%,#60a5fa);-webkit-background-clip:text;background-clip:text;color:transparent}
+.glass{background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.16);border-radius:28px;backdrop-filter:blur(16px);box-shadow:0 30px 80px rgba(0,0,0,.45)}
+#flash{position:absolute;inset:0;background:#c4b5fd;mix-blend-mode:screen;opacity:0;z-index:9;pointer-events:none}
+#ui{position:fixed;left:0;right:0;bottom:0;padding:12px max(16px,env(safe-area-inset-left,0px));display:flex;gap:12px;align-items:center;background:linear-gradient(transparent,rgba(0,0,0,.85));font:600 14px Inter,sans-serif;color:#ddd;z-index:20}
+#ui button,#cover button{all:unset;cursor:pointer;background:#fff;color:#111;border-radius:999px;padding:10px 18px;font-weight:700}
+#ui button:focus-visible,#cover button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+#bar{flex:1;height:6px;border-radius:9px;background:rgba(255,255,255,.2);position:relative;cursor:pointer}#fill{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#8b5cf6,#60a5fa);border-radius:9px}
+#cover{position:fixed;inset:0;display:grid;place-items:center;background:rgba(3,3,15,.5);z-index:21}
+body.render #ui,body.render #cover{display:none}
+</style>
+<div id="wrap"><div id="stage">
+  <div id="bg"></div><div id="bg2"></div>
+  <div id="box"></div>
+  <div id="chip"><span class="n">1</span><span class="t"></span></div>
+  <div id="mark"><span class="logo" style="font-size:34px"><span class="mark" lang="si">සිං</span><span class="word">Sub</span></span></div>
+  <div id="cards"></div>
+  <div id="sub"><span></span></div>
+  <div id="flash"></div>
+</div></div>
+<div id="cover"><button id="start" type="button">▶ Play tutorial (sound on)</button></div>
+<div id="ui"><button id="pp" type="button">Pause</button><div id="bar"><div id="fill"></div></div><span id="tm">0</span></div>
+<script>
+const DUR=175;
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)), lerp=(a,b,x)=>a+(b-a)*x;
+const io=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2, out=t=>1-Math.pow(1-t,3);
+const P=(t,a,b,e=out)=>e(clamp((t-a)/(b-a)));
+const $=s=>document.querySelector(s);
+
+/* ---------- source sizes ---------- */
+const SZ={rec:[1600,900],cap:[1568,713],editor:[1525,784],after:[1572,540]};
+const C=n=>({src:`caps/${n}.jpg`,w:1568,h:713});
+const R=n=>({src:`rec/${n}.mp4`,w:1600,h:900,vid:true});
+
+/* ---------- scenes: chip number, title ---------- */
+const SCENES=[
+ [0,12,'','',false],
+ [12,30,'1','Website & Login'],
+ [30,45,'2','Account setup'],
+ [45,65,'3','Upload your video'],
+ [65,85,'4','Generate smart captions'],
+ [85,108,'5','Edit your captions'],
+ [108,128,'6','Caption styles'],
+ [128,155,'7','Editor & export'],
+ [155,175,'','',false]
+];
+/* ---------- shots: [t0,t1,media,opts]
+   zoom keys: [time-in-shot, cx, cy, scale] (cx,cy normalized in source) ; from/rate for video;
+   rings: [ta,tb,x,y,w,h] source px ; blurs: [x,y,w,h] */
+const VID=[549,62,470,587]; // preview video rect in cap screenshots
+const vc=(r)=>[(r[0]+r[2]/2)/1568,(r[1]+r[3]/2)/713];
+const SHOTS=[
+ // 1 hook
+ [0,3.8,C('nocaps'),{z:[[0,...vc(VID),1.45],[3.8,...vc(VID),1.55]]}],
+ [3.6,7.2,C('play2'),{z:[[0,...vc(VID),1.5],[3.6,...vc(VID),1.6]]}],
+ [6.8,12.3,C('play3'),{z:[[0,...vc(VID),1.6],[5.5,...vc(VID),1.7]],dim:[[0.5,.8]]}],
+ // 2 website & login
+ [12,18,R('02a-home'),{from:0}],
+ [17.8,26.6,R('02b-login'),{from:0}],
+ [26.4,30.3,R('02b-login'),{from:8.7,rate:0,z:[[0,.5,.5,1],[3.9,.62,.42,1.25]]}],
+ // 3 account
+ [30,44.4,R('03-account'),{from:0,z:[[0,.5,.5,1],[7,.5,.5,1],[9,.55,.4,1.35],[14.4,.55,.45,1.35]]}],
+ [44.2,45.3,R('03-account'),{from:14.15,rate:0,z:[[0,.55,.45,1.35]]}],
+ // 4 upload
+ [45,57.5,R('04-upload-generate'),{from:0,rate:.8,z:[[0,.5,.5,1],[6,.5,.5,1],[8,.55,.32,1.45],[12.5,.55,.32,1.45]]}],
+ [57.3,63.5,R('04-upload-generate'),{from:16,rate:.6,z:[[0,.55,.25,1.5],[6.2,.55,.25,1.5]]}],
+ // 5 generate
+ [63.3,70.4,R('04-upload-generate'),{from:20,rate:.72,z:[[0,.6,.45,1.25],[7,.6,.45,1.3]]}],
+ [70.2,74.4,C('project-details'),{z:[[0,.56,.3,1.35],[4.2,.56,.3,1.45]],rings:[[1.2,4.2,410,200,300,50]],blurs:[[0,640,203,73]]}],
+ [74.2,79.4,C('project-captions'),{z:[[0,.69,.6,1.3],[5.2,.69,.72,1.75]],rings:[[1.4,5.2,812,465,525,90]],blurs:[[0,640,203,73]]}],
+ [79.2,85.3,{src:'caps/editor.jpg',w:1525,h:784},{z:[[0,.5,.5,1],[6,.5,.5,1.05]],dim:[[0,.55]]}],
+ // 6 edit
+ [85,89.6,C('caption-selected'),{z:[[0,.5,.5,1],[1.5,.5,.5,1],[4.6,.55,.38,1.35]],rings:[[1.2,4.6,62,207,234,83],[2.4,4.6,1318,112,240,70]]}],
+ [89.4,94,C('word-selected'),{z:[[0,.88,.25,2.3],[4.6,.88,.25,2.5]]}],
+ [93.8,99.2,C('word-fixed'),{z:[[0,.88,.28,2.3],[5.4,.88,.36,2.2]],rings:[[1.5,5.4,1318,248,240,92]]}],
+ [99,104.2,C('timeline-zoom'),{z:[[0,.5,.86,1.5],[5.2,.66,.86,1.6]],rings:[[1,5.2,1318,350,240,105]]}],
+ [104,108.3,C('spotlight'),{z:[[0,...vc(VID),1.4],[4.3,.51,.6,2.1]]}],
+ // 7 styles
+ [108,112.2,C('styles-panel'),{z:[[0,.5,.5,1],[4.2,.2,.45,1.6]],rings:[[1.4,4.2,66,206,111,138]]}],
+ [112,115.7,C('hormozi'),{z:[[0,.3,.42,1.45],[3.7,.32,.42,1.5]],rings:[[.4,3.7,182,206,110,148]]}],
+ [115.5,119.2,C('wordbox'),{z:[[0,.3,.48,1.45],[3.7,.32,.48,1.5]],rings:[[.4,3.7,66,360,111,123]]}],
+ [119,122.7,C('minimal'),{z:[[0,.3,.42,1.45],[3.7,.32,.42,1.5]],rings:[[.4,3.7,182,245,110,113]]}],
+ [122.5,125.2,C('spotlight'),{z:[[0,.3,.42,1.45],[2.7,.32,.42,1.5]],rings:[[.3,2.7,66,206,111,138]]}],
+ [125,128.3,C('typography'),{z:[[0,.75,.45,1.35],[3.3,.8,.5,1.5]],rings:[[.6,3.3,1310,182,256,270]]}],
+ // 8 editor & export
+ [128,133.2,C('timeline-zoom'),{z:[[0,.5,.5,1],[1.2,.5,.5,1],[5.2,.35,.82,1.6]],rings:[[1.6,5.2,226,528,140,26],[1.6,5.2,70,612,1500,95]]}],
+ [133,140.2,C('export'),{z:[[0,.5,.5,1.05],[2,.5,.5,1.1],[7.2,.5,.38,1.6]],rings:[[2.4,7.2,588,244,392,58]]}],
+ [140,145.2,C('export'),{z:[[0,.5,.38,1.6],[2,.5,.75,1.6],[5.2,.5,.75,1.7]],rings:[[2,5.2,588,494,392,86]]}],
+ [145,147.8,C('play1'),{z:[[0,...vc(VID),1.45],[2.8,...vc(VID),1.5]]}],
+ [147.6,150.4,C('play2'),{z:[[0,...vc(VID),1.5],[2.8,...vc(VID),1.55]]}],
+ [150.2,152.9,C('play3'),{z:[[0,...vc(VID),1.55],[2.7,...vc(VID),1.6]]}],
+ [152.7,155.3,C('play4'),{z:[[0,...vc(VID),1.6],[2.6,...vc(VID),1.65]]}],
+ // 9 CTA
+ [155,175,C('play2'),{z:[[0,...vc(VID),1.65],[20,...vc(VID),1.8]],dim:[[1.5,.82]]}],
+];
+/* ---------- voice-over subtitles (the user's script, timed) ---------- */
+const VO=[
+ [0.4,3.4,'ඔයාත් Videos හදන කෙනෙක්ද?'],
+ [3.4,7.0,'ඔයාගේ Videos වලට Sinhala සහ English Captions දාගන්න තාමත් පැය ගණන් මහන්සි වෙනවද?'],
+ [7.0,10.6,'අද මම කියලා දෙන්නම්, සිංSub භාවිතයෙන් විනාඩි කිහිපයකින් Professional Captions හදාගන්නේ කොහොමද කියලා.'],
+ [10.6,12.0,'අපි වැඩේ පටන් ගමු!'],
+ [12.2,15.8,'මුලින්ම ඔයාගේ Browser එක Open කරලා sinsub.cc කියන Website එකට යන්න.'],
+ [15.8,18.2,'මේ තමයි සිංSub Platform එක.'],
+ [18.2,22.2,'දැනටමත් Account එකක් තියෙනවා නම් Sign In හරහා Login වෙන්න පුළුවන්.'],
+ [22.2,25.8,'අලුත් කෙනෙක් නම් Start Free හරහා ඔයාගේ Free Account එක හදාගන්න.'],
+ [25.8,30.0,'කිසිම Software එකක් Install කරන්න අවශ්‍ය නැහැ. Browser එකෙන්ම වැඩ කරන්න පුළුවන්.'],
+ [30.2,35.0,'පළවෙනි වතාවට භාවිත කරනවා නම් Account & Usage Section එකත් පරීක්ෂා කරන්න.'],
+ [35.0,39.8,'Captions Generate කිරීම සඳහා අවශ්‍ය Google API Key එක ඔයාගේ Account එකට එකතු කරගන්න.'],
+ [39.8,45.0,'Setup Instructions අනුව මේක එක වතාවක් Configure කරගත්තම වැඩේ පහසුයි.'],
+ [45.2,49.0,'දැන් අපි අපේ පළවෙනි Video එකට Captions හදමු.'],
+ [49.0,54.4,'Upload Option එක Select කරලා Captions හදන්න අවශ්‍ය Video එක Upload කරන්න.'],
+ [54.4,60.0,'MP4, MOV, WEBM සහ MKV වැනි Video Formats භාවිත කරන්න පුළුවන්.'],
+ [60.0,65.0,'Upload එක Complete වුණාට පස්සේ ඊළඟ පියවරට යමු.'],
+ [65.2,68.4,'දැන් තියෙන්නේ Captions Generate කරගන්න.'],
+ [68.4,73.4,'සිංහල සහ English භාෂා දෙකම එකට භාවිත කරන Speech හඳුනාගැනීම තමයි මෙතන තියෙන විශේෂම දේ.'],
+ [73.4,76.6,'උදාහරණයක් විදිහට, "අද අපි Toyota Aqua එක Review කරමු" කියලා කිව්වොත්,'],
+ [76.6,81.2,'English වචන English අකුරුවලින්මත්, සිංහල වචන සිංහල අකුරුවලින්මත් ලබාගන්න පුළුවන්.'],
+ [81.2,85.0,'Singlish වචන වැරදි විදිහට සිංහල අකුරුවලින් ලියවෙන ගැටලුව අඩු කරගන්න පුළුවන්.'],
+ [85.2,89.4,'දැන් අපේ Captions Generate වෙලා ඉවරයි.'],
+ [89.4,94.0,'ඔයාට අවශ්‍ය නම් ඕනෑම වචනයක් වෙනස් කරගන්නත් පුළුවන්.'],
+ [94.0,99.0,'මෙතන තියෙන තවත් විශේෂ පහසුකමක් තමයි Word-by-Word Timing.'],
+ [99.0,103.4,'ඒ කියන්නේ හැම වචනයකටම වෙන වෙනම Timing එකක් ලබාදෙනවා.'],
+ [103.4,108.0,'ඒ නිසා වචනවල Timing වෙනස් කරන්නත්, අවශ්‍ය තැන්වල Edit කරන්නත් පුළුවන්.'],
+ [108.2,111.6,'දැන් අපි Video එක ලස්සන කරගමු.'],
+ [111.6,115.8,'SinSub එකේ තියෙන Caption Styles කිහිපයක්ම ඔයාට තෝරාගන්න පුළුවන්.'],
+ [115.8,121.6,'Spotlight, Hormozi, Word Box සහ Minimal වගේ Styles භාවිත කරන්න පුළුවන්.'],
+ [121.6,128.0,'Video එකේ Theme එකට ගැළපෙන Caption Style එක තෝරාගෙන, අවශ්‍ය නම් Font එකත් Customize කරගන්න.'],
+ [128.2,131.6,'Captions විතරක් නෙවෙයි, SinSub එකේ Built-in Video Editor එකකුත් තියෙනවා.'],
+ [131.6,135.0,'Timeline එක හරහා Video එකේ අවශ්‍ය වෙනස්කම් කරගන්න පුළුවන්.'],
+ [135.0,139.0,'දැන් අපේ වැඩේ අවසන්. Export Option එක Select කරලා අවශ්‍ය Format එක තෝරගන්න.'],
+ [139.0,143.2,'MP4 Video එකක් විදිහට හෝ SRT, VTT සහ TXT Subtitle Files විදිහට Export කරගන්නත් පුළුවන්.'],
+ [143.2,146.6,'ඔයාගේ Plan එක අනුව Export Resolution එකත් තෝරාගන්න පුළුවන්.'],
+ [146.6,155.0,'මෙන්න අපි හදාගත්ත Final Video එක!'],
+ [155.2,160.0,'ඉතින් මේ විදිහට ඔයාටත් පහසුවෙන් Professional Sinhala සහ English Captions හදාගන්න පුළුවන්.'],
+ [160.0,163.0,'ආරම්භ කරන්න Free Plan එකෙන්ම පුළුවන්.'],
+ [163.0,166.4,'අදම sinsub.cc වෙත ගිහින් ඔයාගේ පළවෙනි Video එක Create කරලා බලන්න.'],
+ [166.4,169.6,'සිංSub – සිංහල Creators ලා වෙනුවෙන් හදපු Caption Platform එක.'],
+ [169.6,172.2,'Website එකේ Link එක පහළ Description එකේ තියෙනවා.'],
+ [172.2,175.0,'ඔයාගේ ඊළඟ Video එකට Captions දැන්ම හදන්න!'],
+];
+
+/* ---------- build DOM ---------- */
+const box=$('#box'); const BW=1600,BH=900;
+const shots=SHOTS.map(([t0,t1,m,o])=>{
+  const d=document.createElement('div');d.className='shot';d.style.width=m.w+'px';d.style.height=m.h+'px';
+  const el=document.createElement(m.vid?'video':'img');el.src=m.src;el.style.width=m.w+'px';el.style.height=m.h+'px';
+  if(m.vid){el.muted=true;el.preload='auto';el.playsInline=true}
+  d.appendChild(el);
+  const rings=(o.rings||[]).map(([a,b,x,y,w,h])=>{const r=document.createElement('div');r.className='ring';Object.assign(r.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});d.appendChild(r);return{a,b,r}});
+  (o.blurs||[]).forEach(([x,y,w,h])=>{const b=document.createElement('div');b.className='blur';Object.assign(b.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});d.appendChild(b)});
+  const dim=document.createElement('div');dim.style.cssText='position:absolute;inset:0;background:#05051a;opacity:0';d.appendChild(dim);
+  box.appendChild(d);
+  return {t0,t1,m,o,d,el,rings,dim};
+});
+const cards=$('#cards');
+function card(html,style){const d=document.createElement('div');d.className='card';d.style.cssText=style;d.innerHTML=html;cards.appendChild(d);return d}
+const logo=px=>`<span class="logo" style="font-size:${px}px"><span class="mark" lang="si">සිං</span><span class="word">Sub</span></span>`;
+// hook labels
+const kBefore=card(`<span class="lab" style="background:rgba(10,9,30,.8);border:1px solid rgba(255,255,255,.2)">Captions නැතුව</span>`,'left:220px;top:780px');
+const kAfter=card(`<span class="lab" style="background:linear-gradient(90deg,#7c3aed,#3b82f6)">සිංSub සමඟ ✓</span>`,'left:220px;top:780px');
+const kBrand=card(`<div style="display:flex;flex-direction:column;align-items:center;gap:26px">${logo(120)}<div class="lab glass" style="font:800 44px/1 Inter;padding:20px 40px;border-radius:999px">sinsub.cc</div></div>`,'left:0;width:1920px;top:300px;display:flex;justify-content:center');
+// example card (real homepage capture)
+const kExample=card(`<div style="font:700 26px/1 Inter;letter-spacing:.2em;color:#c4b5fd;margin-bottom:18px;text-align:center">EXAMPLE · sinsub.cc</div><img src="caps/after.png" style="width:1100px;display:block;border-radius:24px;box-shadow:0 40px 100px rgba(0,0,0,.6)">`,'left:410px;top:250px');
+// end screen
+const kEnd=card(`<div style="display:flex;flex-direction:column;align-items:center;gap:30px;width:1920px">
+  ${logo(130)}
+  <div style="font:800 60px/1.2 var(--si);text-align:center">ඔයාගේ ඊළඟ Video එකට Captions දැන්ම හදන්න.</div>
+  <div style="font:800 52px/1 Inter" class="e2">Start Creating. <span class="grad">Start Free.</span></div>
+  <div class="lab" style="background:#fff;color:#0b0d2e;font:800 40px/1 Inter;padding:20px 44px">https://sinsub.cc/</div>
+</div>`,'left:0;top:180px');
+const kPlans=card(`<div style="display:flex;gap:30px">
+  <div class="glass" style="padding:30px 40px;width:430px"><div style="font:800 22px Inter;letter-spacing:.3em;color:#a5a3c9">FREE</div><div style="font:900 64px/1.1 Inter;margin:8px 0">LKR 0</div><div style="font:600 26px/1.5 Inter;color:#e9e6ff">15 caption minutes / month<br>720p MP4 export</div></div>
+  <div class="glass" style="padding:30px 40px;width:430px;border:2px solid rgba(167,139,250,.8);background:linear-gradient(160deg,rgba(124,58,237,.3),rgba(59,130,246,.1))"><div style="font:800 22px Inter;letter-spacing:.3em;color:#c4b5fd">PRO</div><div style="font:900 64px/1.1 Inter;margin:8px 0">LKR 490<span style="font:700 28px Inter;color:#a5a3c9"> / month</span></div><div style="font:600 26px/1.5 Inter;color:#e9e6ff">600 caption minutes / month<br>Up to 4K · no watermark</div></div>
+</div>`,'left:0;width:1920px;top:330px;display:flex;justify-content:center');
+const kHelp=card(`<div style="font:600 24px/1.4 var(--si);color:#d6d3f0;text-align:center;width:1920px">ඔබට හෝ ඔබ දන්නා කෙනෙකුට කතා කරන්න කෙනෙක් අවශ්‍ය නම්: <b style="color:#fff">1926</b> (ජාතික මානසික සෞඛ්‍ය උපකාරක සේවය) · <b style="color:#fff">1333</b> (CCCline)</div>`,'left:0;top:880px');
+
+/* ---------- per-frame ---------- */
+function zoomAt(o,lt,m){
+  const z=o.z||[[0,.5,.5,1]];let a=z[0],b=z[z.length-1];
+  for(let i=0;i<z.length-1;i++){if(lt>=z[i][0]&&lt<=z[i+1][0]){a=z[i];b=z[i+1];break}}
+  const k=b[0]===a[0]?1:io(clamp((lt-a[0])/(b[0]-a[0])));
+  return [lerp(a[1],b[1],k),lerp(a[2],b[2],k),lerp(a[3],b[3],k)];
+}
+const seekQ=[];
+function vis(el,o){el.style.visibility=o<=.001?'hidden':'visible';el.style.opacity=o.toFixed(3);return o>.001}
+function frame(t){
+  shots.forEach((s,i)=>{
+    const {t0,t1,m,o,d,el}=s;
+    if(t<t0||t>t1){d.style.display='none';return}
+    const lt=t-t0; const fi=i===0?1:P(t,t0,t0+.35,io);
+    d.style.display='';d.style.opacity=fi;d.style.zIndex=i;
+    const fit=Math.min(BW/m.w,BH/m.h);const [cx,cy,sc]=zoomAt(o,lt,m);
+    let S=fit*sc; // keep the frame covered when zoomed
+    let x=BW/2-cx*m.w*S, y=BH/2-cy*m.h*S;
+    if(m.w*S>=BW){x=Math.min(0,Math.max(BW-m.w*S,x))}else x=(BW-m.w*S)/2;
+    if(m.h*S>=BH){y=Math.min(0,Math.max(BH-m.h*S,y))}else y=(BH-m.h*S)/2;
+    d.style.transform=`translate(${x}px,${y}px) scale(${S})`;
+    s.rings.forEach(({a,b,r})=>{const v=Math.min(P(lt,a,a+.4),1-P(lt,b-.3,b));r.style.opacity=v;r.style.transform=`scale(${lerp(1.08,1,P(lt,a,a+.4))})`});
+    let dv=0;(o.dim||[]).forEach(([a,val])=>{dv=val*P(lt,a,a+.6)});s.dim.style.opacity=dv;
+    if(m.vid){const want=o.rate===0?o.from:(o.from||0)+lt*(o.rate??1);seekQ.push([el,Math.max(0,want)])}
+  });
+  // chip
+  const sc=SCENES.find(([a,b])=>t>=a&&t<b)||SCENES[SCENES.length-1];
+  const chip=$('#chip');
+  if(sc[2]){chip.querySelector('.n').textContent=sc[2];chip.querySelector('.t').textContent=sc[3];vis(chip,Math.min(P(t,sc[0],sc[0]+.5),1-P(t,sc[1]-.4,sc[1])));chip.style.transform=`translateX(${(1-P(t,sc[0],sc[0]+.6))*-30}px)`}else vis(chip,0);
+  // subtitle
+  const v=VO.find(([a,b])=>t>=a&&t<b);const sub=$('#sub span');
+  if(v){sub.textContent=v[2];sub.style.opacity=Math.min(P(t,v[0],v[0]+.2),1-P(t,v[1]-.15,v[1]))}else sub.style.opacity=0;
+  // brand mark hidden on hook/end
+  vis($('#mark'),(t>12&&t<160)?1:0);
+  // hook cards
+  vis(kBefore,Math.min(P(t,.6,1),1-P(t,3.4,3.8)));
+  vis(kAfter,Math.min(P(t,4.0,4.4),1-P(t,6.8,7.2)));
+  const bb=P(t,7.3,8.2);vis(kBrand,Math.min(bb,1-P(t,11.6,12.1)));kBrand.style.transform=`scale(${lerp(.9,1,bb)})`;
+  vis(kExample,Math.min(P(t,79.5,80.1),1-P(t,84.6,85)));kExample.style.transform=`translateY(${(1-P(t,79.5,80.3))*40}px)`;
+  // CTA
+  const pl=Math.min(P(t,160,160.6),1-P(t,165.6,166.2));vis(kPlans,pl);kPlans.style.transform=`translateY(${(1-P(t,160,160.7))*40}px)`;
+  const en=P(t,166.2,167);vis(kEnd,en);kEnd.style.transform=`scale(${lerp(.94,1,en)})`;
+  vis(kHelp,P(t,167.5,168.3)*.95);
+  $('#box').style.filter=t>166?`blur(${P(t,166,167)*14}px) brightness(${1-P(t,166,167)*.5})`:'none';
+  // flashes at chapter cuts
+  let f=0;[12,30,45,65,85,108,128,155].forEach(h=>{const d=t-h;if(d>=0&&d<.3)f=Math.max(f,(1-d/.3)*.12)});$('#flash').style.opacity=f;
+}
+async function seek(t){
+  seekQ.length=0;frame(clamp(t,0,DUR));
+  await Promise.all(seekQ.map(([el,want])=>new Promise(res=>{
+    const tgt=Math.min(want,(el.duration||999)-0.04);
+    if(Math.abs(el.currentTime-tgt)<0.012&&el.readyState>=2)return res();
+    const done=()=>{el.removeEventListener('seeked',done);res()};el.addEventListener('seeked',done);el.currentTime=tgt;setTimeout(res,1500);
+  })));
+}
+window.seek=seek;
+
+/* ---------- calm music bed + soft transitions (offline) ---------- */
+async function renderAudio(sr=48000){
+  const ctx=new OfflineAudioContext(2,Math.ceil(DUR*sr),sr);
+  const master=ctx.createGain();master.gain.value=.8;const comp=ctx.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=3;master.connect(comp);comp.connect(ctx.destination);
+  const ir=ctx.createBuffer(2,sr*3,sr);for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3)}
+  const verb=ctx.createConvolver();verb.buffer=ir;const vg=ctx.createGain();vg.gain.value=.45;verb.connect(vg);vg.connect(master);
+  const bus=ctx.createGain();bus.gain.value=.5;bus.connect(master);const send=ctx.createGain();send.gain.value=.5;bus.connect(send);send.connect(verb);
+  const hz=m=>440*Math.pow(2,(m-69)/12);
+  const noiseBuf=ctx.createBuffer(1,sr*2,sr);{const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+  // pad: Fmaj7 – Am7 – Dm9 – Bbmaj7, 4s each (calm, 60bpm)
+  const CH=[[41,52,57,60,64],[45,52,55,60,64],[38,53,57,60,64],[46,53,57,62,65]];
+  const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1100;lp.Q.value=.5;const pg=ctx.createGain();pg.gain.value=.045;lp.connect(pg);pg.connect(bus);
+  for(let t=0,i=0;t<DUR;t+=4,i++){const ch=CH[i%4];ch.forEach((m,k)=>[-6,6].forEach(det=>{const o=ctx.createOscillator();o.type=k?'sawtooth':'triangle';o.frequency.value=hz(m);o.detune.value=det;const g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(k?.5:.9,t+1.2);g.gain.setValueAtTime(k?.5:.9,t+3.6);g.gain.linearRampToValueAtTime(0,t+4.6);o.connect(g);g.connect(lp);o.start(t);o.stop(t+4.7)}));
+    // soft bell arpeggio from 12s
+    if(t>=12&&t<165){[0,1,2,3].forEach(j=>{const tt=t+j*1;const m=ch[(j%3)+2]+12;const o=ctx.createOscillator();o.type='sine';o.frequency.value=hz(m);const g=ctx.createGain();g.gain.setValueAtTime(.0001,tt);g.gain.exponentialRampToValueAtTime(.035,tt+.01);g.gain.exponentialRampToValueAtTime(.0001,tt+1.4);o.connect(g);g.connect(bus);o.start(tt);o.stop(tt+1.5)})}
+    // gentle sub pulse
+    if(t>=12&&t<166){[0,2].forEach(j=>{const tt=t+j;const o=ctx.createOscillator();o.frequency.value=hz(ch[0]-12+12);const g=ctx.createGain();g.gain.setValueAtTime(.0001,tt);g.gain.exponentialRampToValueAtTime(.12,tt+.04);g.gain.exponentialRampToValueAtTime(.0001,tt+1.6);o.connect(g);g.connect(bus);o.start(tt);o.stop(tt+1.7)})}
+  }
+  const whoosh=(t,v=1)=>{const n=ctx.createBufferSource();n.buffer=noiseBuf;n.loop=true;const f=ctx.createBiquadFilter();f.type='bandpass';f.Q.value=1.2;f.frequency.setValueAtTime(400,t-.5);f.frequency.exponentialRampToValueAtTime(3500,t+.1);const g=ctx.createGain();g.gain.setValueAtTime(.0001,t-.5);g.gain.exponentialRampToValueAtTime(.14*v,t);g.gain.exponentialRampToValueAtTime(.0001,t+.35);n.connect(f);f.connect(g);g.connect(master);n.start(t-.5);n.stop(t+.4)};
+  [12,30,45,65,85,108,128,155].forEach(t=>whoosh(t));
+  const chime=(t,ms,v=1)=>ms.forEach((m,i)=>{const tt=t+i*.12;const o=ctx.createOscillator();o.type='sine';o.frequency.value=hz(m);const g=ctx.createGain();g.gain.setValueAtTime(.0001,tt);g.gain.exponentialRampToValueAtTime(.08*v,tt+.01);g.gain.exponentialRampToValueAtTime(.0001,tt+1.6);o.connect(g);g.connect(bus);o.start(tt);o.stop(tt+1.7)});
+  chime(7.3,[72,79,84]);chime(166.2,[72,79,84,88]);
+  master.gain.setValueAtTime(.8,172.5);master.gain.linearRampToValueAtTime(0,174.9);
+  return ctx.startRendering();
+}
+function wavB64(buf){const n=buf.length,ch=2,sr=buf.sampleRate;const ab=new ArrayBuffer(44+n*4);const v=new DataView(ab);const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+n*4,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);v.setUint32(24,sr,true);v.setUint32(28,sr*4,true);v.setUint16(32,4,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*4,true);
+  const L=buf.getChannelData(0),Rr=buf.getChannelData(1);let o=44;for(let i=0;i<n;i++){for(const s0 of [L[i],Rr[i]]){const s=Math.max(-1,Math.min(1,s0));v.setInt16(o,s<0?s*0x8000:s*0x7fff,true);o+=2}}
+  let bin='';const u=new Uint8Array(ab);for(let i=0;i<u.length;i+=0x8000)bin+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(bin)}
+window.renderAudioB64=async()=>wavB64(await renderAudio());
+
+/* ---------- player ---------- */
+function fit(){const s=Math.min(innerWidth/1920,innerHeight/1080);$('#stage').style.transform=`scale(${s})`;$('#stage').style.margin=`${(1080*s-1080)/2}px ${(1920*s-1920)/2}px`}
+if(location.hash==='#render'){document.body.classList.add('render');frame(0)}
+else{addEventListener('resize',fit);fit();let ac,buf,src,t0=0,off=0,playing=false,busy=false;const bp=renderAudio();
+  const now=()=>playing?Math.min(DUR,ac.currentTime-t0+off):off;
+  const play=from=>{off=from;try{src&&src.stop()}catch(e){}src=ac.createBufferSource();src.buffer=buf;src.connect(ac.destination);t0=ac.currentTime+.02;src.start(t0,from);playing=true;$('#pp').textContent='Pause'};
+  const pause=()=>{off=now();try{src&&src.stop()}catch(e){}playing=false;$('#pp').textContent='Play'};
+  seek(167.5);
+  $('#start').onclick=async()=>{ac=ac||new AudioContext();await ac.resume();buf=buf||await bp;$('#cover').hidden=true;play(0)};
+  $('#pp').onclick=()=>{if(!buf)return $('#start').click();playing?pause():play(now()>=DUR-.05?0:now())};
+  $('#bar').onclick=e=>{if(!buf)return;const r=e.currentTarget.getBoundingClientRect();const x=clamp((e.clientX-r.left)/r.width)*DUR;playing?play(x):(off=x,seek(x))};
+  (async function loop(){const t=now();if(!busy&&(playing||buf)){busy=true;await seek(t);busy=false}$('#fill').style.width=t/DUR*100+'%';$('#tm').textContent=t.toFixed(1)+' / '+DUR;if(playing&&t>=DUR)pause();requestAnimationFrame(loop)})();
+}
+</script>

@@ -7,13 +7,18 @@ import {
 } from 'lucide-react';
 import { FILTER_PRESETS } from '../filters';
 import {
-  DEFAULT_CHROMA, DEFAULT_FILTER, DEFAULT_TRANSFORM, FONTS, KEY_EPSILON, MAX_SPEED, MIN_SPEED, NO_CROP, SPEEDS, TRANSITIONS,
+  DEFAULT_CHROMA, DEFAULT_FILTER, DEFAULT_TRANSFORM, FONTS, SHAPE_ANIMATIONS, SHAPE_TYPES, isProShape, KEY_EPSILON, MAX_SPEED, MIN_SPEED, NO_CROP, SPEEDS, TRANSITIONS,
   clipEnd, formatTime, transformAt,
-  type AnimProp, type Clip, type Crop, type FilterPresetId, type TextAlign, type TextAnimation, type Transition, type TransitionType,
+  type AnimProp, type Clip, type Crop, type FilterPresetId, type ShapeType, type TextAlign, type TextAnimation, type Transition, type TransitionType,
 } from '../model';
 import { useVideoEditorStore } from '../store';
 import { usePlan } from '../../../hooks/usePlan';
 import { loadSubjectSegmenter } from '../../../utils/subjectMask';
+
+/** "#rrggbb" part of a "#rrggbb" or "#rrggbbaa" colour (for colour pickers, which take no see-through part). */
+const hexOf = (colour: string) => (/^#[0-9a-f]{6}/i.test(colour) ? colour.slice(0, 7) : '#000000');
+/** The picked colour, keeping the see-through part of the old one. */
+const withAlphaOf = (picked: string, old: string) => (/^#[0-9a-f]{8}$/i.test(old) ? `${picked}${old.slice(7)}` : picked);
 
 function Section({ title, children, defaultOpen = true, onReset }: { title: string; children: React.ReactNode; defaultOpen?: boolean; onReset?: () => void }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -215,7 +220,8 @@ export function Inspector() {
     const opposite = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' } as const;
     set({ transform: { crop: { ...crop, [side]: Math.min(v, 0.9 - crop[opposite[side]]) } } });
   };
-  const title = clip.kind === 'text' ? 'Text' : clip.kind === 'color' ? clip.label ?? 'Background' : item?.name ?? 'Clip';
+  const title = clip.kind === 'text' ? 'Text' : clip.kind === 'color' ? clip.label ?? 'Background' : clip.kind === 'shape' ? clip.label ?? 'Shape' : item?.name ?? 'Clip';
+  const shape = clip.shape;
 
   return (
     <aside className="ve-inspector" aria-label="Clip properties">
@@ -341,6 +347,60 @@ export function Inspector() {
               <span>Gradient</span>
             </label>
           </div>
+        </Section>
+      )}
+
+      {clip.kind === 'shape' && shape && (
+        <Section title="Shape">
+          <label className="ve-field">
+            <span>Shape</span>
+            <select className="ve-select" value={shape.type} onChange={(e) => set({ shape: { type: e.target.value as ShapeType } })}>
+              {SHAPE_TYPES.map((t) => {
+                const locked = behindLocked && isProShape(t.id) && t.id !== shape.type;
+                return <option key={t.id} value={t.id} disabled={locked}>{t.label}{isProShape(t.id) && behindLocked ? ' (Pro)' : ''}</option>;
+              })}
+            </select>
+          </label>
+          <div className="ve-field-row">
+            <label className="ve-field is-inline">
+              <input type="checkbox" checked={!!shape.fill} onChange={(e) => set({ shape: { fill: e.target.checked ? '#f97316' : null } })} />
+              <span>Fill</span>
+            </label>
+            {shape.fill && (
+              <input type="color" aria-label="Fill colour" value={hexOf(shape.fill)} onChange={(e) => set({ shape: { fill: withAlphaOf(e.target.value, shape.fill ?? '') } })} />
+            )}
+            <label className="ve-field is-inline">
+              <input
+                type="checkbox"
+                checked={!!shape.stroke}
+                onChange={(e) => set({ shape: { stroke: e.target.checked ? '#ffffff' : null, strokeWidth: shape.strokeWidth || 10 } })}
+              />
+              <span>Outline</span>
+            </label>
+            {shape.stroke && (
+              <input type="color" aria-label="Outline colour" value={hexOf(shape.stroke)} onChange={(e) => set({ shape: { stroke: withAlphaOf(e.target.value, shape.stroke ?? '') } })} />
+            )}
+          </div>
+          {shape.stroke && (
+            <Slider label="Outline width" value={shape.strokeWidth} min={1} max={60} format={(v) => `${v}px`} onChange={(v) => set({ shape: { strokeWidth: v } })} />
+          )}
+          <Slider label="Width" value={shape.width} min={10} max={1920} onChange={(v) => set({ shape: { width: v } })} />
+          <Slider label="Height" value={shape.height} min={4} max={1920} onChange={(v) => set({ shape: { height: v } })} />
+          <label className="ve-field is-inline">
+            <input type="checkbox" checked={!!shape.shadow} onChange={(e) => set({ shape: { shadow: e.target.checked } })} />
+            <span>Shadow</span>
+          </label>
+          <div className="ve-field">
+            <span>Animation</span>
+            <div className="ve-chips">
+              {SHAPE_ANIMATIONS.map((a) => (
+                <button key={a.id} type="button" className={shape.animation === a.id ? 'is-on' : ''} aria-pressed={shape.animation === a.id} onClick={() => set({ shape: { animation: a.id } })}>
+                  {a.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="ve-panel-hint">Move, resize and turn it under Position &amp; motion. Put the shape's track above a video to show it on top.</p>
         </Section>
       )}
 

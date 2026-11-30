@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { useToastStore } from '../../../stores/toastStore';
 import { ACCEPTED_FONTS, loadFontFile } from '../customFonts';
 import { filterCss, FILTER_PRESETS } from '../filters';
-import { fontCss, type Fill, type TextStyle } from '../model';
+import { DEFAULT_SHAPE, fontCss, isProShape, type Fill, type ShapeStyle, type TextStyle } from '../model';
+import { traceShape } from '../shapes';
 import { useVideoEditorStore } from '../store';
 import { usePlan } from '../../../hooks/usePlan';
 import { loadSubjectSegmenter } from '../../../utils/subjectMask';
@@ -150,11 +151,97 @@ const TITLE_CARDS: { label: string; fill: Fill; text: string; style: Partial<Tex
   { label: 'Sinhala intro', fill: { from: '#db2777', to: '#6d28d9' }, text: 'ආයුබෝවන්!', style: { fontSize: 120, y: 0.5, animation: 'pop' } },
 ];
 
+/* ---------- Shapes ---------- */
+
+type ShapePreset = { label: string; shape: Partial<ShapeStyle> & Pick<ShapeStyle, 'type'> };
+
+const SHAPES: ShapePreset[] = [
+  { label: 'Box', shape: { type: 'rect', fill: '#f97316' } },
+  { label: 'Rounded box', shape: { type: 'rounded', fill: '#000000a6', width: 640, height: 220, animation: 'fade' } },
+  { label: 'Circle', shape: { type: 'circle', fill: '#facc15' } },
+  { label: 'Highlight ring', shape: { type: 'circle', fill: null, stroke: '#ef4444', strokeWidth: 14, width: 320, height: 320 } },
+  { label: 'Frame', shape: { type: 'rect', fill: null, stroke: '#ffffff', strokeWidth: 12, width: 640, height: 400, animation: 'fade' } },
+  { label: 'Triangle', shape: { type: 'triangle', fill: '#22c55e' } },
+  { label: 'Underline', shape: { type: 'line', fill: '#facc15', width: 560, height: 18, animation: 'wipe' } },
+  { label: 'Arrow', shape: { type: 'arrow', fill: '#ef4444', width: 380, height: 160, animation: 'wipe' } },
+  // Pro
+  { label: 'Star', shape: { type: 'star', fill: '#facc15', stroke: '#ffffff', strokeWidth: 8, shadow: true } },
+  { label: 'Heart', shape: { type: 'heart', fill: '#ef4444', shadow: true, animation: 'pulse' } },
+  { label: 'Speech bubble', shape: { type: 'bubble', fill: '#ffffff', stroke: '#111111', strokeWidth: 8, width: 460, height: 320 } },
+  { label: 'Burst badge', shape: { type: 'burst', fill: '#dc2626', stroke: '#facc15', strokeWidth: 8, shadow: true, animation: 'spin' } },
+  { label: 'Play button', shape: { type: 'play', fill: '#dc2626', width: 360, height: 250, shadow: true } },
+  { label: 'Location pin', shape: { type: 'pin', fill: '#ef4444', width: 240, height: 340, shadow: true } },
+  { label: 'Tick', shape: { type: 'tick', fill: '#22c55e', shadow: true } },
+  { label: 'Cross', shape: { type: 'cross', fill: '#ef4444', shadow: true } },
+];
+
+/** A small drawing of the shape for its tile (same outline as the video). */
+function ShapeThumb({ shape }: { shape: ShapePreset['shape'] }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const full = { ...DEFAULT_SHAPE, ...shape };
+    const k = Math.min((canvas.width * 0.7) / full.width, (canvas.height * 0.7) / full.height);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.save();
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.beginPath();
+    traceShape(ctx, full.type, full.width * k, full.height * k);
+    if (full.fill) {
+      ctx.fillStyle = full.fill;
+      ctx.fill('evenodd');
+    }
+    if (full.stroke) {
+      ctx.strokeStyle = full.stroke;
+      ctx.lineWidth = Math.max(1.5, full.strokeWidth * k);
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
+    ctx.restore();
+  }, [shape]);
+  return <canvas ref={ref} width={160} height={90} className="ve-shape-thumb" />;
+}
+
+function ShapesSection() {
+  const addShapeClip = useVideoEditorStore((s) => s.addShapeClip);
+  const addToast = useToastStore((s) => s.addToast);
+  const plan = usePlan();
+  const locked = plan.known && !plan.features.premium_styles;
+  const add = (preset: ShapePreset) => {
+    if (locked && isProShape(preset.shape.type)) {
+      addToast({ type: 'info', message: `The ${preset.label.toLowerCase()} shape is part of Pro.` });
+      return;
+    }
+    addShapeClip(preset.shape, preset.label);
+  };
+  return (
+    <>
+      <h2 className="ve-panel-title">Shapes</h2>
+      <p className="ve-panel-hint">Point at things, highlight them or add stickers: 3 seconds at the playhead, over your video. Move, resize and recolour them on the right.</p>
+      <div className="ve-tile-grid">
+        {SHAPES.map((preset) => {
+          const pro = isProShape(preset.shape.type);
+          return (
+            <button key={preset.label} type="button" className="ve-tile" onClick={() => add(preset)} title={pro ? `${preset.label} (Pro)` : preset.label}>
+              <span className="ve-tile-art is-shape" aria-hidden="true"><ShapeThumb shape={preset.shape} /></span>
+              <span className="ve-tile-label">{preset.label}{pro && <span className="ve-pro-badge">Pro</span>}</span>
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
 export function ElementsPanel() {
   const { addColorClip, addTitleCard } = useVideoEditorStore.getState();
   const addCard = (card: (typeof TITLE_CARDS)[number]) => addTitleCard(card.fill, card.label, card.text, card.style, 3);
   return (
     <div className="ve-panel">
+      <ShapesSection />
+
       <h2 className="ve-panel-title">Title cards</h2>
       <p className="ve-panel-hint">A background with a title, 3 seconds at the playhead.</p>
       <div className="ve-tile-grid">

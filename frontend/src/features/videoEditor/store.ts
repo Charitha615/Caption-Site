@@ -8,6 +8,7 @@ import {
   clipEnd, hasSource, retimeKeyframes, sourceLimit, splitKeyframes, trackKindFor, transformAt, uid, withKeyframe,
   type AnimProp, type AspectRatio, type ChromaKey, type Clip, type Fill, type FilterSettings, type Keyframes, type MediaItem,
   type ClipWord, type Stabilization, type TextStyle, type Track, type TrackKind, type Transform, type Transition,
+  DEFAULT_SHAPE, type ShapeStyle,
 } from './model';
 
 /** A subtitle line to place: timeline seconds, with optional word timings (also timeline seconds). */
@@ -49,10 +50,13 @@ export interface ClipPatch {
   filter?: Partial<FilterSettings>;
   transform?: Partial<Transform>;
   fill?: Partial<Fill>;
+  shape?: Partial<ShapeStyle>;
   /** Replaces the keyframes of the properties it names (an empty list removes them). */
   keyframes?: Keyframes;
   transitionIn?: Partial<Transition>;
   transitionOut?: Partial<Transition>;
+  /** Transition from the clip before; null removes it. */
+  join?: Partial<JoinTransition> | null;
   chroma?: Partial<ChromaKey>;
   denoise?: boolean;
   /** Shake correction for a video clip; null turns it off. */
@@ -116,6 +120,8 @@ export interface VideoEditorState extends Snapshot {
   addColorClip: (fill: Fill, label: string, duration?: number) => void;
   /** A background with a title over it, as one undo step. */
   addTitleCard: (fill: Fill, label: string, text: string, style?: Partial<TextStyle>, duration?: number) => void;
+  /** Adds a shape at the playhead, on the top video track (a new one when it is busy there), so it shows over the video. */
+  addShapeClip: (shape: Partial<ShapeStyle>, label: string, duration?: number) => void;
   /** Live update while dragging (no history entry; call `commit` first). */
   moveClip: (id: string, start: number, trackId?: string) => void;
   trimClip: (id: string, edge: 'start' | 'end', time: number) => void;
@@ -131,6 +137,13 @@ export interface VideoEditorState extends Snapshot {
   clearKeyframes: (id: string, prop?: AnimProp) => void;
   /** A slow zoom across the whole clip (the "Ken Burns" look). */
   addZoomMotion: (id: string, direction: 'in' | 'out') => void;
+  /** Gives a picture ready-made motion across the whole clip (zoom, pan…), replacing its size and position keyframes. */
+  addMotion: (id: string, preset: MotionPreset) => void;
+  /**
+   * Sets (or with null removes) the transition from the clip that ends where this one starts. Adding one
+   * clears the fades and in/out transitions at that cut, which would otherwise dip to black.
+   */
+  setJoin: (id: string, join: Partial<JoinTransition> | null) => void;
   /** Mutes or unmutes one clip's sound. */
   toggleClipMute: (id: string) => void;
   /** Copies a video clip's sound to its own audio clip and silences the video clip. */
@@ -218,9 +231,11 @@ function applyPatch(clip: Clip, patch: ClipPatch, media: MediaItem[]): Clip {
     filter: patch.filter ? { ...clip.filter, ...patch.filter } : clip.filter,
     transform: patch.transform ? { ...clip.transform, ...patch.transform } : clip.transform,
     fill: patch.fill && clip.fill ? { ...clip.fill, ...patch.fill } : clip.fill,
+    shape: patch.shape && clip.shape ? { ...clip.shape, ...patch.shape } : clip.shape,
     keyframes: patch.keyframes ? withoutEmpty({ ...clip.keyframes, ...patch.keyframes }) : clip.keyframes,
     transitionIn: patch.transitionIn ? { ...clip.transitionIn, ...patch.transitionIn } : clip.transitionIn,
     transitionOut: patch.transitionOut ? { ...clip.transitionOut, ...patch.transitionOut } : clip.transitionOut,
+    join: patch.join === null ? undefined : patch.join ? { ...(clip.join ?? DEFAULT_JOIN), ...patch.join } : clip.join,
     chroma: patch.chroma ? { ...clip.chroma, ...patch.chroma } : clip.chroma,
     words: patch.text !== undefined && patch.text !== clip.text ? undefined : clip.words,
     stabilize: patch.stabilize === null ? undefined : patch.stabilize ?? clip.stabilize,
@@ -422,6 +437,17 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
       placeText(text, style, duration);
     },
 
+    addShapeClip: (shape, label, duration = TEXT_DEFAULT_DURATION) => {
+      record();
+      const { playhead, tracks, clips } = get();
+      // Shapes go over the picture: use the top video track when it's free there, else a new one above it.
+      const top = tracks.find((t) => t.kind === 'video');
+      const busy = !top || clips.some((c) => c.trackId === top.id && c.start < playhead + duration && clipEnd(c) > playhead);
+      const trackId = busy ? get().addTrack('video') : top.id;
+      const clip = newClip({ trackId, kind: 'shape', start: playhead, duration, label, shape: { ...DEFAULT_SHAPE, ...shape } });
+      set((s) => ({ clips: [...s.clips, clip], selectedId: clip.id }));
+    },
+
     moveClip: (id, start, trackId) => {
       const target = trackId ? get().tracks.find((t) => t.id === trackId) : undefined;
       mapClip(id, (c) => ({
@@ -504,6 +530,7 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
           fadeOut: Math.min(c.fadeOut, c.duration - first),
           keyframes: rightKeys,
           transitionIn: { ...NO_TRANSITION },
+          join: undefined,
           words: shiftWords(c.words?.filter((w) => w.t >= first), first),
           // Text that types or pops in shouldn't replay on the second half.
           style: c.style ? { ...c.style, animation: 'none' } : undefined,
@@ -551,14 +578,36 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
       mapClip(id, (c) => applyPatch(c, { keyframes, transform }, get().media));
     },
 
-    addZoomMotion: (id, direction) => {
+    addZoomMotion: (id, direction) => get().addMotion(id, direction === 'in' ? 'zoom-in' : 'zoom-out'),
+
+    addMotion: (id, preset) => {
       const clip = get().clips.find((c) => c.id === id);
       if (!clip) return;
       record();
       lastEdit = { id: '', at: 0 };
-      const base = clip.transform.scale;
-      const [from, to] = direction === 'in' ? [base, base * 1.25] : [base * 1.25, base];
-      mapClip(id, (c) => applyPatch(c, { keyframes: { scale: [{ t: 0, v: from }, { t: c.duration, v: to }] } }, get().media));
+      const keyframes = { scale: [], x: [], y: [], ...motionKeyframes(preset, clip.duration, clip.transform.scale) };
+      mapClip(id, (c) => applyPatch(c, { keyframes, transform: { x: 0, y: 0 } }, get().media));
+    },
+
+    setJoin: (id, join) => {
+      const { clips, media } = get();
+      const clip = clips.find((c) => c.id === id);
+      if (!clip) return;
+      const from = joinPartner(clips, clip);
+      if (join && !from) return;
+      record();
+      lastEdit = { id: '', at: 0 };
+      if (!join) {
+        mapClip(id, (c) => applyPatch(c, { join: null }, media));
+        return;
+      }
+      set((s) => ({
+        clips: s.clips.map((c) => {
+          if (c.id === id) return applyPatch(c, { join, fadeIn: 0, transitionIn: { type: 'none' } }, media);
+          if (c.id === from!.id) return applyPatch(c, { fadeOut: 0, transitionOut: { type: 'none' } }, media);
+          return c;
+        }),
+      }));
     },
 
     toggleClipMute: (id) => {

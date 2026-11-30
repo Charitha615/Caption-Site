@@ -2,7 +2,7 @@
 
 export type MediaKind = 'video' | 'audio' | 'image';
 export type TrackKind = 'text' | 'video' | 'audio';
-export type ClipKind = MediaKind | 'text' | 'color';
+export type ClipKind = MediaKind | 'text' | 'color' | 'shape';
 
 export interface MediaItem {
   id: string;
@@ -131,6 +131,83 @@ export const TRANSITIONS: { id: TransitionType; label: string }[] = [
   { id: 'spin', label: 'Spin' },
 ];
 
+/**
+ * A transition between two clips that touch on the same track: the earlier clip blends into the
+ * later one. It is stored on the later clip and plays over the last `duration` seconds of the earlier
+ * clip, while the later clip already runs underneath (its picture starts that much early).
+ */
+export type JoinType =
+  | 'dissolve' | 'dip-black' | 'dip-white' | 'push-left' | 'push-right' | 'push-up' | 'push-down'
+  | 'wipe-left' | 'wipe-right' | 'circle' | 'zoom-in' | 'zoom-out' | 'blur' | 'spin';
+
+export interface JoinTransition {
+  type: JoinType;
+  duration: number;
+}
+
+export const JOINS: { id: JoinType; label: string }[] = [
+  { id: 'dissolve', label: 'Dissolve' },
+  { id: 'dip-black', label: 'Dip to black' },
+  { id: 'dip-white', label: 'Flash white' },
+  { id: 'push-left', label: 'Push left' },
+  { id: 'push-right', label: 'Push right' },
+  { id: 'push-up', label: 'Push up' },
+  { id: 'push-down', label: 'Push down' },
+  { id: 'wipe-left', label: 'Wipe left' },
+  { id: 'wipe-right', label: 'Wipe right' },
+  { id: 'circle', label: 'Circle' },
+  { id: 'zoom-in', label: 'Zoom in' },
+  { id: 'zoom-out', label: 'Zoom out' },
+  { id: 'blur', label: 'Blur' },
+  { id: 'spin', label: 'Spin' },
+];
+
+export const DEFAULT_JOIN: JoinTransition = { type: 'dissolve', duration: 0.6 };
+export const MAX_JOIN_DURATION = 3;
+/** Clips this close together count as touching. */
+export const JOIN_TOLERANCE = 0.05;
+
+/** Ready-made motion for a picture across the whole clip. */
+export type MotionPreset = 'zoom-in' | 'zoom-out' | 'pan-left' | 'pan-right' | 'pan-up' | 'pan-down' | 'ken-burns';
+
+export const MOTION_PRESETS: { id: MotionPreset; label: string; hint: string }[] = [
+  { id: 'zoom-in', label: 'Zoom in', hint: 'Slowly moves closer' },
+  { id: 'zoom-out', label: 'Zoom out', hint: 'Starts close, pulls back' },
+  { id: 'pan-left', label: 'Pan left', hint: 'Glides to the left' },
+  { id: 'pan-right', label: 'Pan right', hint: 'Glides to the right' },
+  { id: 'pan-up', label: 'Pan up', hint: 'Glides upwards' },
+  { id: 'pan-down', label: 'Pan down', hint: 'Glides downwards' },
+  { id: 'ken-burns', label: 'Ken Burns', hint: 'Zoom in while drifting' },
+];
+
+/** Keyframes for a motion preset over a clip `duration` seconds long, from the clip's current size. */
+export function motionKeyframes(preset: MotionPreset, duration: number, base: number): Keyframes {
+  const end = duration;
+  const pan = 0.12;
+  const zoomed = base * 1.25;
+  switch (preset) {
+    case 'zoom-in':
+      return { scale: [{ t: 0, v: base }, { t: end, v: zoomed }] };
+    case 'zoom-out':
+      return { scale: [{ t: 0, v: zoomed }, { t: end, v: base }] };
+    // Pans are enlarged a little so the edges stay out of view while the picture moves.
+    case 'pan-left':
+      return { scale: [{ t: 0, v: zoomed }], x: [{ t: 0, v: pan }, { t: end, v: -pan }] };
+    case 'pan-right':
+      return { scale: [{ t: 0, v: zoomed }], x: [{ t: 0, v: -pan }, { t: end, v: pan }] };
+    case 'pan-up':
+      return { scale: [{ t: 0, v: zoomed }], y: [{ t: 0, v: pan }, { t: end, v: -pan }] };
+    case 'pan-down':
+      return { scale: [{ t: 0, v: zoomed }], y: [{ t: 0, v: -pan }, { t: end, v: pan }] };
+    case 'ken-burns':
+      return {
+        scale: [{ t: 0, v: base * 1.05 }, { t: end, v: base * 1.3 }],
+        x: [{ t: 0, v: -0.05 }, { t: end, v: 0.08 }],
+        y: [{ t: 0, v: 0.04 }, { t: end, v: -0.05 }],
+      };
+  }
+}
+
 /** Green screen: pixels close to `color` become see-through. */
 export interface ChromaKey {
   enabled: boolean;
@@ -148,6 +225,63 @@ export interface Fill {
   from: string;
   to: string | null;
 }
+
+/** Shapes drawn on the video (arrows, highlight rings, stickers…). The last group is part of Pro. */
+export type ShapeType =
+  | 'rect' | 'rounded' | 'circle' | 'triangle' | 'line' | 'arrow'
+  | 'star' | 'heart' | 'bubble' | 'burst' | 'play' | 'pin' | 'tick' | 'cross';
+
+export const PRO_SHAPES: ReadonlySet<ShapeType> = new Set<ShapeType>(['star', 'heart', 'bubble', 'burst', 'play', 'pin', 'tick', 'cross']);
+export const isProShape = (type: ShapeType) => PRO_SHAPES.has(type);
+
+export const SHAPE_TYPES: { id: ShapeType; label: string }[] = [
+  { id: 'rect', label: 'Rectangle' },
+  { id: 'rounded', label: 'Rounded box' },
+  { id: 'circle', label: 'Circle' },
+  { id: 'triangle', label: 'Triangle' },
+  { id: 'line', label: 'Line' },
+  { id: 'arrow', label: 'Arrow' },
+  { id: 'star', label: 'Star' },
+  { id: 'heart', label: 'Heart' },
+  { id: 'bubble', label: 'Speech bubble' },
+  { id: 'burst', label: 'Burst badge' },
+  { id: 'play', label: 'Play button' },
+  { id: 'pin', label: 'Location pin' },
+  { id: 'tick', label: 'Tick' },
+  { id: 'cross', label: 'Cross' },
+];
+
+/** How a shape comes in: once at the start (pop, wipe…) or all the time (pulse, spin). */
+export type ShapeAnimation = 'none' | 'fade' | 'pop' | 'wipe' | 'pulse' | 'spin';
+
+export const SHAPE_ANIMATIONS: { id: ShapeAnimation; label: string }[] = [
+  { id: 'none', label: 'None' },
+  { id: 'fade', label: 'Fade' },
+  { id: 'pop', label: 'Pop' },
+  { id: 'wipe', label: 'Wipe' },
+  { id: 'pulse', label: 'Pulse' },
+  { id: 'spin', label: 'Spin' },
+];
+
+export interface ShapeStyle {
+  type: ShapeType;
+  /** Inside colour; null leaves the inside see-through (an outline only). */
+  fill: string | null;
+  /** Outline colour; null for no outline. */
+  stroke: string | null;
+  /** Outline thickness, for a frame whose short side is 1080 px. */
+  strokeWidth: number;
+  /** Size for a frame whose short side is 1080 px (the clip's Size and Rotate apply on top). */
+  width: number;
+  height: number;
+  animation: ShapeAnimation;
+  /** A soft drop shadow, so the shape stands out on busy video. */
+  shadow?: boolean;
+}
+
+export const DEFAULT_SHAPE: ShapeStyle = {
+  type: 'rect', fill: '#f97316', stroke: null, strokeWidth: 10, width: 360, height: 360, animation: 'pop',
+};
 
 export interface Clip {
   id: string;
@@ -175,13 +309,16 @@ export interface Clip {
   keyframes: Keyframes;
   transitionIn: Transition;
   transitionOut: Transition;
+  /** Transition from the clip that ends where this one starts, on the same track (see `JoinTransition`). */
+  join?: JoinTransition;
   chroma: ChromaKey;
   /** Voice clean-up (hum and hiss filters plus a leveller), video and audio clips. */
   denoise: boolean;
   text?: string;
   style?: TextStyle;
   fill?: Fill;
-  /** Shown on the timeline for colour clips. */
+  shape?: ShapeStyle;
+  /** Shown on the timeline for colour and shape clips. */
   label?: string;
   /** Spoken words of a subtitle, in seconds from the clip's start. Dropped when the text is edited. */
   words?: ClipWord[];
@@ -281,6 +418,39 @@ export function fadeLevel(clip: Clip, t: number): number {
   if (clip.fadeIn > 0) level = Math.min(level, (t - clip.start) / clip.fadeIn);
   if (clip.fadeOut > 0) level = Math.min(level, (clipEnd(clip) - t) / clip.fadeOut);
   return Math.max(0, Math.min(1, level));
+}
+
+/** Clips that can blend into each other (not sound). */
+export const canJoin = (clip: Clip) => clip.kind !== 'audio';
+
+/** The clip that ends where `clip` starts on the same track, if any. */
+export function joinPartner(clips: Clip[], clip: Clip): Clip | undefined {
+  if (!canJoin(clip)) return undefined;
+  let found: Clip | undefined;
+  for (const c of clips) {
+    if (c.id === clip.id || c.trackId !== clip.trackId || !canJoin(c)) continue;
+    if (Math.abs(clipEnd(c) - clip.start) <= JOIN_TOLERANCE && c.start < clip.start && (!found || c.start > found.start)) found = c;
+  }
+  return found;
+}
+
+/** How long the transition into `clip` really runs (0 for none): never longer than the clip before it. */
+export function joinLength(clips: Clip[], clip: Clip): number {
+  if (!clip.join || clip.join.duration <= 0) return 0;
+  const from = joinPartner(clips, clip);
+  if (!from) return 0;
+  return Math.min(clip.join.duration, from.duration, MAX_JOIN_DURATION);
+}
+
+/** Pairs of touching clips on a track, earlier one first. */
+export function trackJoints(clips: Clip[], trackId: string): [Clip, Clip][] {
+  const list = clips.filter((c) => c.trackId === trackId && canJoin(c));
+  const out: [Clip, Clip][] = [];
+  for (const b of list) {
+    const a = joinPartner(list, b);
+    if (a) out.push([a, b]);
+  }
+  return out;
 }
 
 const easeInOut = (p: number) => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);

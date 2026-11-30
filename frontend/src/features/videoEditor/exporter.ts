@@ -1,5 +1,5 @@
 import { voiceChain } from './audio';
-import { clipEnd, fadeLevel, sourceTime, type AspectRatio, type Clip, type MediaItem, type Track } from './model';
+import { clipEnd, fadeLevel, joinLength, sourceTime, type AspectRatio, type Clip, type MediaItem, type Track } from './model';
 import { drawFrame, frameSize, type Scene } from './render';
 import { imageFor } from './sources';
 import { loadSubjectSegmenter } from '../../utils/subjectMask';
@@ -70,6 +70,8 @@ export function drawWatermark(ctx: CanvasRenderingContext2D, width: number, heig
 
 interface Voice {
   clip: Clip;
+  /** Seconds the picture shows before the clip starts (a transition from the clip before). */
+  lead: number;
   el: HTMLMediaElement;
   gain: GainNode;
   muted: boolean;
@@ -161,7 +163,7 @@ export async function exportVideo(job: ExportJob): Promise<Blob> {
         input.connect(gain);
       }
       gain.connect(mix);
-      voices.push({ clip, el, gain, muted: (trackMuted.get(clip.trackId) ?? false) || !!clip.muted });
+      voices.push({ clip, el, gain, lead: clip.kind === 'video' ? joinLength(clips, clip) : 0, muted: (trackMuted.get(clip.trackId) ?? false) || !!clip.muted });
       if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
     }
     // Images: make sure every one is decoded before recording starts.
@@ -210,14 +212,20 @@ export async function exportVideo(job: ExportJob): Promise<Blob> {
       const tick = () => {
         const t = Math.min(total, (performance.now() - t0) / 1000);
         for (const v of voices) {
-          const { clip, el, gain } = v;
-          const active = t >= clip.start && t < clipEnd(clip);
-          if (active) {
-            const target = sourceTime(clip, t);
+          const { clip, el, gain, lead } = v;
+          const audible = t >= clip.start && t < clipEnd(clip);
+          const shown = t >= clip.start - lead && t < clipEnd(clip);
+          const target = sourceTime(clip, t);
+          if (shown && target >= 0) {
             setRate(el, clip.speed);
             if (Math.abs(el.currentTime - target) > 0.25 * Math.max(1, clip.speed)) el.currentTime = target;
             if (el.paused) void el.play().catch(() => undefined);
-            gain.gain.value = v.muted ? 0 : clip.volume * fadeLevel(clip, t);
+            gain.gain.value = v.muted || !audible ? 0 : clip.volume * fadeLevel(clip, t);
+          } else if (shown) {
+            // No footage before the in-point: hold the first frame until the clip's own start.
+            if (!el.paused) el.pause();
+            if (el.currentTime > 0.05) el.currentTime = 0;
+            gain.gain.value = 0;
           } else {
             if (!el.paused) el.pause();
             gain.gain.value = 0;

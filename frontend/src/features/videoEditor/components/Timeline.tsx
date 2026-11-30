@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, Film, Image as ImageIcon, Music, Palette, Sparkles, Trash2, Type, Volume2, VolumeX, X } from 'lucide-react';
+import { Eye, EyeOff, Film, Image as ImageIcon, Music, Palette, Shapes, Sparkles, Trash2, Type, Volume2, VolumeX, X } from 'lucide-react';
 import { ANIM_PROPS, clipEnd, formatTime, trackGaps, type Clip, type MediaItem, type Track, type TrackKind } from '../model';
 import { totalDuration, useVideoEditorStore } from '../store';
 import { FRAME_H, useFilmstrip } from '../filmstrip';
@@ -117,6 +117,9 @@ function ClipBody({ clip, media, zoom }: { clip: Clip; media?: MediaItem; zoom: 
   if (clip.kind === 'color') {
     const bg = clip.fill?.to ? `linear-gradient(90deg, ${clip.fill.from}, ${clip.fill.to})` : clip.fill?.from;
     return <><span className="ve-clip-fill" style={{ background: bg }} aria-hidden="true" />{fades}<span className="ve-clip-label"><Palette size={12} aria-hidden="true" /> {clip.label ?? 'Background'}</span></>;
+  }
+  if (clip.kind === 'shape') {
+    return <><span className="ve-clip-fill is-shape" style={{ background: clip.shape?.fill ?? clip.shape?.stroke ?? undefined }} aria-hidden="true" />{fades}<KeyMarks clip={clip} zoom={zoom} /><span className="ve-clip-label"><Shapes size={12} aria-hidden="true" /> {clip.label ?? 'Shape'}</span></>;
   }
   const Icon = clip.kind === 'audio' ? Music : clip.kind === 'image' ? ImageIcon : Film;
   return (
@@ -508,7 +511,7 @@ export function Timeline() {
                   role="button"
                   tabIndex={0}
                   aria-pressed={isSelected(clip.id)}
-                  aria-label={`${clip.kind} clip ${clip.kind === 'text' ? clip.text : byId.get(clip.mediaId ?? '')?.name ?? ''}, ${formatTime(clip.start)} to ${formatTime(clipEnd(clip))}`}
+                  aria-label={`${clip.kind} clip ${clip.kind === 'text' ? clip.text : clip.kind === 'shape' || clip.kind === 'color' ? clip.label ?? '' : byId.get(clip.mediaId ?? '')?.name ?? ''}, ${formatTime(clip.start)} to ${formatTime(clipEnd(clip))}`}
                   onKeyDown={(e) => {
                     if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
                       e.preventDefault();

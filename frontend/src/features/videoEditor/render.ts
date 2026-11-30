@@ -1,9 +1,10 @@
 import { shakeAt } from './ai/stabilize';
 import { keyedSource } from './chroma';
 import { filterCss } from './filters';
+import { traceShape } from './shapes';
 import { drawBehindSubject } from '../../utils/subjectMask';
 import {
-  STABILIZE_ZOOM, clipEnd, fadeLevel, fontCss, sourceTime, spokenWordIndex, transformAt, type AspectRatio, type Clip, type Fill, type Track, type Transform, type Transition,
+  STABILIZE_ZOOM, clipEnd, fadeLevel, fontCss, joinLength, joinPartner, sourceTime, spokenWordIndex, transformAt, type AspectRatio, type Clip, type Fill, type ShapeStyle, type Track, type Transform, type Transition,
 } from './model';
 
 /**
@@ -180,6 +181,71 @@ function drawPicture(
   else ctx.drawImage(source, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
 }
 
+/** One shape clip: placed by the clip's transform (centre, size, rotation), with its animation. */
+function drawShape(ctx: CanvasRenderingContext2D, clip: Clip, shape: ShapeStyle, tf: Transform, t: number, w: number, h: number, px: number, extraFilter: string) {
+  const rel = t - clip.start;
+  const progress = clamp01(rel / TEXT_ANIM_SECONDS);
+  let scale = 1;
+  let spin = 0;
+  let reveal = 1;
+  switch (shape.animation) {
+    case 'fade':
+      ctx.globalAlpha *= progress;
+      break;
+    case 'pop':
+      scale = 0.4 + 0.6 * easeOutBack(progress);
+      ctx.globalAlpha *= clamp01(progress * 2);
+      break;
+    case 'wipe':
+      reveal = easeOut(clamp01(rel / (TEXT_ANIM_SECONDS * 1.6)));
+      break;
+    case 'pulse':
+      scale = 1 + 0.07 * Math.sin(rel * Math.PI * 2);
+      break;
+    case 'spin':
+      spin = rel * Math.PI;
+      break;
+    default:
+      break;
+  }
+  if (scale <= 0 || reveal <= 0) return;
+  const sw = shape.width * px;
+  const sh = shape.height * px;
+  ctx.translate(w / 2 + (tf.x * w) / 2, h / 2 + (tf.y * h) / 2);
+  if (tf.rotation || spin) ctx.rotate((tf.rotation * Math.PI) / 180 + spin);
+  const s = tf.scale * scale;
+  ctx.scale(tf.flip ? -s : s, tf.flipV ? -s : s);
+  if (reveal < 1) {
+    // Wipe: show the shape from left to right (outline included).
+    // Room for the outline and the shadow.
+    const pad = (shape.strokeWidth + 32) * px;
+    ctx.beginPath();
+    ctx.rect(-sw / 2 - pad, -sh / 2 - pad, (sw + pad * 2) * reveal, sh + pad * 2);
+    ctx.clip();
+  }
+  if (extraFilter) ctx.filter = extraFilter;
+  if (shape.shadow) {
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = 24 * px;
+    ctx.shadowOffsetY = 8 * px;
+  }
+  ctx.beginPath();
+  traceShape(ctx, shape.type, sw, sh);
+  if (shape.fill) {
+    ctx.fillStyle = shape.fill;
+    ctx.fill('evenodd');
+    // The shadow belongs to the filled shape only, not again under its outline.
+    ctx.shadowColor = 'transparent';
+  }
+  if (shape.stroke && shape.strokeWidth > 0) {
+    ctx.strokeStyle = shape.stroke;
+    // Grows with the clip's Size, like the rest of the shape (Width and Height don't change it).
+    ctx.lineWidth = shape.strokeWidth * px;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+  }
+}
+
 /** Splits text into lines that fit `maxWidth` (explicit line breaks are kept). */
 function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
   const lines: string[] = [];
@@ -338,24 +404,124 @@ export function drawFrame(ctx: CanvasRenderingContext2D, w: number, h: number, t
   for (let i = scene.tracks.length - 1; i >= 0; i--) {
     const track = scene.tracks[i]!;
     if (track.kind === 'audio' || track.hidden) continue;
-    const clip = activeClip(scene.clips, track.id, t);
-    if (!clip) continue;
-    const tf = transformAt(clip, t);
-    const alpha = fadeLevel(clip, t) * clamp01(tf.opacity);
-    if (alpha <= 0) continue;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    const extraFilter = applyTransitions(ctx, clip, t, w, h, px);
-    if (clip.kind === 'color' && clip.fill) {
-      if (extraFilter) ctx.filter = extraFilter;
-      paintFill(ctx, clip.fill, w, h);
-    } else if (clip.kind === 'text') {
-      if (clip.style?.behindSubject) drawBehindSubject(ctx, () => drawText(ctx, clip, tf, t, w, h, px, extraFilter));
-      else drawText(ctx, clip, tf, t, w, h, px, extraFilter);
-    } else if (clip.kind === 'video' || clip.kind === 'image') {
-      const src = source(clip);
-      if (src && (!(src instanceof HTMLVideoElement) || src.readyState >= 2)) drawPicture(ctx, clip, tf, src, w, h, px, extraFilter, t);
+    const join = activeJoin(scene.clips, track.id, t);
+    if (join) {
+      drawJoin(ctx, join, t, w, h, px, source);
+      continue;
     }
-    ctx.restore();
+    const clip = activeClip(scene.clips, track.id, t);
+    if (clip) drawClip(ctx, clip, t, w, h, px, source);
+  }
+}
+
+/**
+ * Draws one clip as it looks at time `t`. `before` can move or clip the canvas first (for transitions
+ * between clips) and return a CSS filter to add.
+ */
+function drawClip(
+  ctx: CanvasRenderingContext2D, clip: Clip, t: number, w: number, h: number, px: number, source: SourceLookup, before?: () => string,
+) {
+  const tf = transformAt(clip, t);
+  const alpha = fadeLevel(clip, t) * clamp01(tf.opacity);
+  if (alpha <= 0) return;
+  ctx.save();
+  const joinFilter = before?.() ?? '';
+  ctx.globalAlpha *= alpha;
+  const extraFilter = [joinFilter, applyTransitions(ctx, clip, t, w, h, px)].filter(Boolean).join(' ');
+  if (clip.kind === 'color' && clip.fill) {
+    if (extraFilter) ctx.filter = extraFilter;
+    paintFill(ctx, clip.fill, w, h);
+  } else if (clip.kind === 'shape' && clip.shape) {
+    drawShape(ctx, clip, clip.shape, tf, t, w, h, px, extraFilter);
+  } else if (clip.kind === 'text') {
+    if (clip.style?.behindSubject) drawBehindSubject(ctx, () => drawText(ctx, clip, tf, t, w, h, px, extraFilter));
+    else drawText(ctx, clip, tf, t, w, h, px, extraFilter);
+  } else if (clip.kind === 'video' || clip.kind === 'image') {
+    const src = source(clip);
+    if (src && (!(src instanceof HTMLVideoElement) || src.readyState >= 2)) drawPicture(ctx, clip, tf, src, w, h, px, extraFilter, t);
+  }
+  ctx.restore();
+}
+
+export interface ActiveJoin {
+  from: Clip;
+  to: Clip;
+  /** 0 at the start of the transition, 1 at the cut. */
+  progress: number;
+}
+
+/** The transition between two clips running on a track at time `t`, if any. */
+export function activeJoin(clips: Clip[], trackId: string, t: number): ActiveJoin | undefined {
+  for (const to of clips) {
+    if (to.trackId !== trackId || !to.join || t >= to.start || t < to.start - to.join.duration) continue;
+    const length = joinLength(clips, to);
+    if (length <= 0 || t < to.start - length) continue;
+    const from = joinPartner(clips, to)!;
+    return { from, to, progress: clamp01((t - (to.start - length)) / length) };
+  }
+  return undefined;
+}
+
+const easeInOutSine = (p: number) => -(Math.cos(Math.PI * p) - 1) / 2;
+
+/** The earlier clip blending into the later one. The later clip looks as it does at its own start. */
+function drawJoin(ctx: CanvasRenderingContext2D, join: ActiveJoin, t: number, w: number, h: number, px: number, source: SourceLookup) {
+  const { from, to, progress: p } = join;
+  const type = to.join!.type;
+  const e = easeInOutSine(p);
+  // The earlier clip may end a moment before the cut (clips within the tolerance count as touching).
+  const tFrom = Math.min(t, clipEnd(from) - 1e-3);
+  const tTo = to.start;
+  const drawFrom = (before?: () => string) => drawClip(ctx, from, tFrom, w, h, px, source, before);
+  const drawTo = (before?: () => string) => drawClip(ctx, to, tTo, w, h, px, source, before);
+
+  switch (type) {
+    case 'dissolve':
+      drawFrom();
+      drawTo(() => {
+        ctx.globalAlpha *= e;
+        return '';
+      });
+      return;
+    case 'dip-black':
+    case 'dip-white': {
+      // Out to the colour over the first half, in from it over the second.
+      if (p < 0.5) drawFrom();
+      else drawTo();
+      ctx.save();
+      ctx.globalAlpha = 1 - Math.abs(2 * p - 1);
+      ctx.fillStyle = type === 'dip-black' ? '#000' : '#fff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+      return;
+    }
+    case 'push-left':
+    case 'push-right':
+    case 'push-up':
+    case 'push-down': {
+      // The new clip pushes the old one out of the frame in the named direction.
+      const [dx, dy] = type === 'push-left' ? [-w, 0] : type === 'push-right' ? [w, 0] : type === 'push-up' ? [0, -h] : [0, h];
+      drawFrom(() => {
+        ctx.translate(dx * e, dy * e);
+        return '';
+      });
+      drawTo(() => {
+        ctx.translate(-dx * (1 - e), -dy * (1 - e));
+        return '';
+      });
+      return;
+    }
+    case 'zoom-in':
+    case 'zoom-out':
+    case 'spin':
+    case 'blur':
+      // The old clip goes out the same way while the new one comes in over it.
+      drawFrom(() => applyTransition(ctx, type, 1 - p, 'out', w, h, px));
+      drawTo(() => applyTransition(ctx, type, p, 'in', w, h, px));
+      return;
+    default:
+      // Wipes and the circle reveal the new clip over the old one.
+      drawFrom();
+      drawTo(() => applyTransition(ctx, type, p, 'in', w, h, px));
   }
 }
