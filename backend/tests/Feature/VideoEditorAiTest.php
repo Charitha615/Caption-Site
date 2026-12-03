@@ -193,6 +193,27 @@ class VideoEditorAiTest extends TestCase
         Http::assertSentCount(5); // main and lite: first try + one retry each; old answers
     }
 
+    public function test_google_blocking_the_server_is_not_blamed_on_the_users_key(): void
+    {
+        Http::fake(['*/interactions' => Http::response('<html><head><title>Error 403 (Forbidden)!!1</title><style>*{margin:0}</style></head><body><p>Your client does not have permission to get URL from this server.</p></body></html>', 403, ['Content-Type' => 'text/html'])]);
+
+        try {
+            (new GeminiSpeechSynthesizer('test-key', 'tts-main'))->speak('Hello', 'Kore');
+            $this->fail('Expected an error.');
+        } catch (AIProviderException $e) {
+            $this->assertStringContainsString('not with your API key', $e->getMessage());
+        }
+        Http::assertSentCount(1); // every model would get the same answer
+    }
+
+    public function test_a_403_api_error_still_means_the_key_was_refused(): void
+    {
+        Http::fake(['*/interactions' => Http::response(['error' => ['code' => 403, 'status' => 'PERMISSION_DENIED', 'message' => 'Method doesn\'t allow unregistered callers.']], 403)]);
+
+        $this->expectExceptionMessage('Check your API key');
+        (new GeminiSpeechSynthesizer('test-key', 'tts-main'))->speak('Hello', 'Kore');
+    }
+
     public function test_a_used_up_daily_voice_quota_gives_a_clear_message_without_retrying(): void
     {
         config(['ai.gemini.tts_fallback_models' => ['tts-lite']]);

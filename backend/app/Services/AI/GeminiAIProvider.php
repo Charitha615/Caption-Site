@@ -280,9 +280,12 @@ class GeminiAIProvider implements AIProviderInterface
         }
 
         $status = $response->status();
+        if (GeminiKeyVerifier::isServerBlocked($response)) {
+            AppLog::error('ai.server_blocked_by_google', ['provider' => 'gemini', 'model' => $this->model, 'stage' => $stage]);
+            throw new AIProviderException(GeminiKeyVerifier::SERVER_BLOCKED_MESSAGE, ['status' => $status, 'stage' => $stage, 'reason' => 'server_blocked']);
+        }
         $providerError = $response->json('error.message') ?? mb_substr($response->body(), 0, 500);
-        $reason = collect($response->json('error.details') ?? [])->pluck('reason')->filter()->first();
-        $keyRejected = GeminiKeyVerifier::isKeyRejection($status, $providerError, $reason);
+        $keyRejected = GeminiKeyVerifier::rejectsKey($response);
         AppLog::error('ai.request_failed', [
             'provider' => 'gemini',
             'model' => $this->model,

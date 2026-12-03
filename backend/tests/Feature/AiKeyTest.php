@@ -120,7 +120,7 @@ class AiKeyTest extends TestCase
         $this->withHeaders($headers)->putJson('/api/me/ai-key', ['api_key' => self::KEY])
             ->assertOk()
             ->assertJsonPath('data.ai_key.status', 'unverified')
-            ->assertJsonPath('data.verification.message', fn (string $m) => str_contains($m, 'not with your key') && ! str_contains($m, '{'));
+            ->assertJsonPath('data.verification.message', fn (string $m) => str_contains($m, 'not with your API key') && ! str_contains($m, '{'));
 
         $this->assertTrue($user->fresh()->hasAiKey());
     }

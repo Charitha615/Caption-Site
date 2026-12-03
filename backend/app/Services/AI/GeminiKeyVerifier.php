@@ -5,6 +5,7 @@ namespace App\Services\AI;
 use App\Models\User;
 use App\Support\AppLog;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -53,7 +54,7 @@ class GeminiKeyVerifier
             // whatever key is sent. Keep only the page's words, without its <style>.
             $body = (string) preg_replace('#<(style|script)\b.*?</\1>#is', ' ', $response->body());
             $googleMessage = mb_substr(trim((string) preg_replace('/\s+/', ' ', strip_tags($body))), 0, 200);
-            $blockedServer = $status === 403;
+            $blockedServer = self::isServerBlocked($response);
         }
         // Logged without the key, so the real cause can be read from the server log.
         AppLog::warning('ai.key_verify_failed', ['status' => $status, 'google_status' => $googleStatus, 'reasons' => $reasons, 'google_message' => mb_substr($googleMessage, 0, 300), 'model' => $model]);
@@ -81,7 +82,7 @@ class GeminiKeyVerifier
         if ($blockedServer) {
             AppLog::error('ai.server_blocked_by_google', ['status' => $status, 'page' => $googleMessage]);
 
-            return ['result' => self::UNREACHABLE, 'message' => 'Your key was saved. Our server can\'t reach Google AI right now — this is a problem on our side, not with your key, and we\'re working on it.'];
+            return ['result' => self::UNREACHABLE, 'message' => 'Your key was saved. '.self::SERVER_BLOCKED_MESSAGE];
         }
 
         $detail = " (HTTP {$status})".($googleMessage !== '' ? ' Google said: "'.mb_substr($googleMessage, 0, 200).'"' : '');
@@ -182,10 +183,27 @@ class GeminiKeyVerifier
         return $tier;
     }
 
-    /** True when a provider error means the key itself was refused. */
-    public static function isKeyRejection(int $status, ?string $providerMessage, ?string $reason): bool
+    /** User-facing text when Google refuses this server rather than the key. */
+    public const SERVER_BLOCKED_MESSAGE = 'Google AI can\'t be reached from our server right now. This is a problem on our side, not with your API key — please try again later.';
+
+    /**
+     * Google answered with its "403 Forbidden" web page instead of an API error: it refuses this
+     * server (its IP address), whatever key is sent. Never the user's key's fault.
+     */
+    public static function isServerBlocked(Response $response): bool
     {
-        return in_array($status, [401, 403], true)
-            || ($status === 400 && ($reason === 'API_KEY_INVALID' || str_contains((string) $providerMessage, 'API key not valid')));
+        return $response->status() === 403 && ! is_array($response->json('error'));
+    }
+
+    /** True when Google refused the key itself (not this server, not the request). */
+    public static function rejectsKey(Response $response): bool
+    {
+        if (self::isServerBlocked($response)) {
+            return false;
+        }
+        [$message, , $reasons] = self::errorDetails($response->json());
+
+        return in_array($response->status(), [401, 403], true)
+            || ($response->status() === 400 && self::isInvalidKeyError($message, $reasons));
     }
 }

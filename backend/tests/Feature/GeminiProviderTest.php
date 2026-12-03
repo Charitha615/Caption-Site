@@ -189,6 +189,20 @@ class GeminiProviderTest extends TestCase
         }
     }
 
+    public function test_google_blocking_the_server_does_not_count_as_a_rejected_key(): void
+    {
+        Http::fake(['gemini.test/*' => Http::response('<html><head><title>Error 403 (Forbidden)!!1</title><style>*{margin:0}</style></head><body><p>Your client does not have permission to get URL from this server.</p></body></html>', 403, ['Content-Type' => 'text/html'])]);
+
+        try {
+            $this->provider()->transcribe($this->audio, 'si');
+            $this->fail('Expected an error.');
+        } catch (AIProviderException $e) {
+            $this->assertSame('server_blocked', $e->context['reason']);
+            $this->assertArrayNotHasKey('key_rejected', $e->context);
+            $this->assertStringContainsString('not with your API key', $e->getMessage());
+        }
+    }
+
     public function test_thinking_is_kept_low_for_gemini_3_models(): void
     {
         config(['ai.gemini.model' => 'gemini-3.8-flash']);

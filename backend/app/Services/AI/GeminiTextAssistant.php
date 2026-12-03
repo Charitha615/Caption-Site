@@ -148,6 +148,10 @@ class GeminiTextAssistant implements TextAssistantInterface
 
                 continue;
             }
+            if (GeminiKeyVerifier::isServerBlocked($response)) {
+                AppLog::error('ai.server_blocked_by_google', ['model' => $model, 'stage' => 'text']);
+                throw new AIProviderException(GeminiKeyVerifier::SERVER_BLOCKED_MESSAGE);
+            }
             if (in_array($response->status(), [400, 401, 403], true) && ! str_contains((string) $response->json('error.message'), 'model')) {
                 AppLog::warning('ai.text_rejected', ['model' => $model, 'status' => $response->status(), 'provider_error' => $response->json('error.message')]);
                 throw new AIProviderException('Google rejected the request. Check your API key in Account & usage.');

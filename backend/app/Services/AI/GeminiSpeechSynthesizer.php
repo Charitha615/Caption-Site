@@ -141,6 +141,10 @@ class GeminiSpeechSynthesizer implements SpeechSynthesizerInterface
 
                 continue;
             }
+            if (GeminiKeyVerifier::isServerBlocked($response)) {
+                AppLog::error('ai.server_blocked_by_google', ['model' => $model, 'stage' => 'speech']);
+                throw new AIProviderException(GeminiKeyVerifier::SERVER_BLOCKED_MESSAGE);
+            }
             if (in_array($response->status(), [401, 403], true)) {
                 AppLog::warning('ai.speech_rejected', ['model' => $model, 'status' => $response->status(), 'provider_error' => $response->json('error.message')]);
                 throw new AIProviderException('Google rejected the request. Check your API key in Account & usage.');
