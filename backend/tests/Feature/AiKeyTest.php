@@ -72,6 +72,45 @@ class AiKeyTest extends TestCase
         $this->assertFalse($user->fresh()->hasAiKey());
     }
 
+    public function test_a_bad_new_format_key_is_rejected(): void
+    {
+        Http::fake(['gemini.test/*' => Http::response(['error' => ['code' => 401, 'status' => 'UNAUTHENTICATED', 'message' => 'API key not valid. Please pass a valid API key.', 'details' => [['reason' => 'ACCESS_TOKEN_TYPE_UNSUPPORTED']]]], 401)]);
+        [$user, $headers] = $this->userWithToken();
+
+        $this->withHeaders($headers)->putJson('/api/me/ai-key', ['api_key' => 'AQ.Ab8RN6TEST_new_format_key_1234567890'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['api_key']);
+
+        $this->assertFalse($user->fresh()->hasAiKey());
+    }
+
+    public function test_a_new_format_key_is_saved_when_google_refuses_only_the_model(): void
+    {
+        Http::fake([
+            'gemini.test/v1beta/models/test-model' => Http::response(['error' => ['code' => 400, 'status' => 'FAILED_PRECONDITION', 'message' => 'User location is not supported for the API use.']], 400),
+            'gemini.test/v1beta/models*' => Http::response(['models' => [['name' => 'models/other']]]),
+        ]);
+        [$user, $headers] = $this->userWithToken();
+
+        $this->withHeaders($headers)->putJson('/api/me/ai-key', ['api_key' => 'AQ.Ab8RN6TEST_new_format_key_1234567890'])
+            ->assertOk()
+            ->assertJsonPath('data.verification.result', 'valid');
+
+        $this->assertSame('AQ.Ab8RN6TEST_new_format_key_1234567890', $user->fresh()->gemini_api_key);
+    }
+
+    public function test_a_restricted_key_gets_a_message_about_its_restrictions(): void
+    {
+        Http::fake(['gemini.test/*' => Http::response(['error' => ['code' => 403, 'status' => 'PERMISSION_DENIED', 'message' => 'Requests from this client are blocked.', 'details' => [['reason' => 'API_KEY_IP_ADDRESS_BLOCKED']]]], 403)]);
+        [$user, $headers] = $this->userWithToken();
+
+        $this->withHeaders($headers)->putJson('/api/me/ai-key', ['api_key' => self::KEY])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.api_key.0', fn (string $m) => str_contains($m, 'Application restrictions'));
+
+        $this->assertFalse($user->fresh()->hasAiKey());
+    }
+
     public function test_malformed_keys_are_rejected_without_calling_google(): void
     {
         [, $headers] = $this->userWithToken();

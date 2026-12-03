@@ -45,16 +45,75 @@ class GeminiKeyVerifier
             // Google recognised the key; it is only out of quota right now.
             return ['result' => self::VALID, 'message' => 'Key accepted, but its quota is exhausted right now. Check your limits in Google AI Studio.'];
         }
-        if ($status === 404) {
-            return ['result' => self::INVALID, 'message' => "This key works, but it cannot use the {$model} model. Enable the Gemini API for its project in Google AI Studio."];
+
+        [$googleMessage, $googleStatus, $reasons] = self::errorDetails($response->json());
+        if ($googleMessage === '') {
+            // Not Google's JSON error: usually an HTML page (an IP block, or a proxy/firewall on the host).
+            $googleMessage = mb_substr(trim((string) preg_replace('/\s+/', ' ', strip_tags($response->body()))), 0, 200);
         }
-        if (in_array($status, [400, 401, 403], true)) {
+        // Logged without the key, so the real cause can be read from the server log.
+        AppLog::warning('ai.key_verify_failed', ['status' => $status, 'google_status' => $googleStatus, 'reasons' => $reasons, 'google_message' => mb_substr($googleMessage, 0, 300), 'model' => $model]);
+
+        // Only Google saying the key itself is bad counts as a rejection. (AIza… keys get a 400
+        // API_KEY_INVALID; the newer AQ.… keys a 401 — both with "API key not valid".)
+        if (self::isInvalidKeyError($googleMessage, $reasons)) {
             return ['result' => self::INVALID, 'message' => 'Google rejected this key. Copy it again from Google AI Studio and make sure the Gemini API is enabled.'];
         }
+        if (array_intersect($reasons, ['API_KEY_SERVICE_BLOCKED', 'SERVICE_DISABLED', 'API_KEY_HTTP_REFERRER_BLOCKED', 'API_KEY_IP_ADDRESS_BLOCKED', 'API_KEY_ANDROID_APP_BLOCKED', 'API_KEY_IOS_APP_BLOCKED'])) {
+            return ['result' => self::INVALID, 'message' => 'This key is restricted and Google won\'t let our server use it. In Google Cloud Console → Credentials, set the key\'s Application restrictions to None and allow the Generative Language API, then try again.'];
+        }
 
-        AppLog::warning('ai.key_verify_failed', ['status' => $status]);
+        // Anything else (the model is missing, Google refuses this server's location, …) says
+        // nothing about the key. If the key can list models it works: keep it.
+        // (A 5xx is Google being down: no second call, check again later.)
+        if ($status < 500 && $this->keyCanListModels($apiKey, $base)) {
+            $note = $status === 404
+                ? "Key verified, but it can't use {$model} yet; another model will be used."
+                : 'Key verified.';
 
-        return ['result' => self::UNREACHABLE, 'message' => 'Google could not check the key right now. Try Verify again in a moment.'];
+            return ['result' => self::VALID, 'message' => $note];
+        }
+
+        $detail = " (HTTP {$status})".($googleMessage !== '' ? ' Google said: "'.mb_substr($googleMessage, 0, 200).'"' : '');
+
+        return ['result' => self::UNREACHABLE, 'message' => 'The key was saved, but Google could not confirm it right now.'.$detail.' Try Verify again in a moment.'];
+    }
+
+    /** A free call that works for any usable key, whatever models it may use. */
+    protected function keyCanListModels(string $apiKey, string $base): bool
+    {
+        try {
+            return Http::acceptJson()->withHeaders(['x-goog-api-key' => $apiKey])->timeout(10)
+                ->get("{$base}/models", ['pageSize' => 1])->successful();
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Google's error message, status and ErrorInfo reasons.
+     *
+     * @return array{0: string, 1: string, 2: list<string>}
+     */
+    public static function errorDetails(mixed $json): array
+    {
+        $error = is_array($json) && is_array($json['error'] ?? null) ? $json['error'] : [];
+        $reasons = [];
+        foreach ((array) ($error['details'] ?? []) as $detail) {
+            if (is_array($detail) && is_string($detail['reason'] ?? null)) {
+                $reasons[] = $detail['reason'];
+            }
+        }
+
+        return [(string) ($error['message'] ?? ''), (string) ($error['status'] ?? ''), $reasons];
+    }
+
+    /** @param  list<string>  $reasons */
+    public static function isInvalidKeyError(?string $message, array $reasons): bool
+    {
+        return str_contains((string) $message, 'API key not valid')
+            || str_contains((string) $message, 'API key expired')
+            || (bool) array_intersect($reasons, ['API_KEY_INVALID', 'API_KEY_EXPIRED']);
     }
 
     /** Whether the key can also use the speech model (otherwise the text model transcribes). */
