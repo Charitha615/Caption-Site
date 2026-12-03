@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Schedule;
 */
 Schedule::command('uploads:prune')->hourly()->withoutOverlapping();
 Schedule::command('projects:reset-stuck')->everyTenMinutes();
+Schedule::command('projects:prune-inactive')->dailyAt('03:30')->withoutOverlapping();
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
 Schedule::command('billing:pro-reminders')->dailyAt('09:00');
 Schedule::command('emails:update-disposable-domains')->weeklyOn(1, '04:00')->withoutOverlapping();

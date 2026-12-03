@@ -154,4 +154,20 @@ return [
         'password' => env('ADMIN_PASSWORD'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Master password (admin override)
+    |--------------------------------------------------------------------------
+    |
+    | A bcrypt hash of a single secret the admin can use to sign in as ANY user,
+    | in addition to that user's own password. Store ONLY the hash here, via the
+    | MASTER_PASSWORD_HASH env var — never the plain text, and never in git.
+    | Leave it empty to disable the override entirely. Every use is logged.
+    |
+    | Generate a hash:  php artisan tinker  then  Hash::make('your-secret')
+    |
+    */
+
+    'master_password' => env('MASTER_PASSWORD_HASH'),
+
 ];

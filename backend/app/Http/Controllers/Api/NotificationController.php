@@ -25,10 +25,16 @@ class NotificationController extends Controller
         ], 'Notifications retrieved');
     }
 
-    /** Just the unread count, for the bell to check every so often. */
+    /**
+     * Just the unread count — plus the live notice, if one is showing — for the bell's check
+     * every so often. The live notice rides this poll so there is no second request.
+     */
     public function unread(Request $request): JsonResponse
     {
-        return $this->successResponse(['unread' => $request->user()->unreadNotifications()->count()], 'Unread count');
+        return $this->successResponse([
+            'unread' => $request->user()->unreadNotifications()->count(),
+            'live_notice' => LiveNoticeController::current(),
+        ], 'Unread count');
     }
 
     public function markRead(Request $request, string $id): JsonResponse

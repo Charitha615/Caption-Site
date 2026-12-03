@@ -596,6 +596,7 @@ UI requirements: light and dark themes; keyboard shortcuts (`?` lists them; Ctrl
 |---|---|
 | `uploads:prune` (stale upload sessions) | Hourly |
 | `projects:reset-stuck` | Every 10 minutes |
+| `projects:prune-inactive` (projects unused for `INACTIVE_PROJECT_DAYS`, default 28, deleted with their files) | Daily at 03:30 |
 | `sanctum:prune-expired --hours=24` | Daily |
 | `billing:pro-reminders` | Daily at 09:00 |
 | `queue:prune-failed --hours=720`, `queue:prune-batches --hours=48` | Daily |

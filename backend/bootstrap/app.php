@@ -3,6 +3,7 @@
 use App\Exceptions\UserFacingException;
 use App\Http\Middleware\AssignRequestId;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\TrackProjectActivity;
 use App\Support\AppLog;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
@@ -26,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(AssignRequestId::class);
         $middleware->append(SecurityHeaders::class);
+        $middleware->appendToGroup('api', TrackProjectActivity::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Expected, user-caused errors: shown to the user, not reported as bugs.

@@ -103,14 +103,14 @@ class BillingTest extends TestCase
 
         $user->refresh();
         $this->assertSame('pro', $user->planKey());
-        $this->assertTrue($user->plan_expires_at->equalTo(now()->addMonth()));
+        $this->assertTrue($user->plan_expires_at->equalTo(now()->addDays(User::USAGE_CYCLE_DAYS)));
         Notification::assertSentTo($user, PaymentReviewed::class);
         $this->as($headers)->getJson('/api/usage')->assertJsonPath('data.usage.plan.key', 'pro')->assertJsonPath('data.usage.features.watermark', false);
 
-        // Renewing a yearly plan before the month ends: the year starts when the month ends.
+        // Renewing a yearly plan before the 30 days end: the year starts when they end.
         $second = $this->as($headers)->postJson('/api/billing/payments', ['period' => 'yearly'])->json('data.payment.uuid');
         $this->as($adminHeaders)->postJson("/api/admin/payments/{$second}/approve")->assertOk();
-        $this->assertTrue($user->fresh()->plan_expires_at->equalTo(now()->addMonth()->addYear()));
+        $this->assertTrue($user->fresh()->plan_expires_at->equalTo(now()->addDays(User::USAGE_CYCLE_DAYS)->addYear()));
 
         $this->as($adminHeaders)->postJson("/api/admin/payments/{$second}/approve")->assertStatus(422);
     }

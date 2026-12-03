@@ -53,6 +53,10 @@ return [
         ],
     ],
 
+    // Projects their owner hasn't opened or changed for this many days are deleted with their
+    // videos and exports (projects:prune-inactive, daily) to free server space. 0 = keep forever.
+    'inactive_project_days' => (int) env('INACTIVE_PROJECT_DAYS', 28),
+
     // Storage disk for exported files. Must be PRIVATE — downloads go through signed URLs.
     'export_disk' => env('EXPORT_DISK', 'local'),
     'download_url_ttl_minutes' => (int) env('EXPORT_DOWNLOAD_TTL', 30),

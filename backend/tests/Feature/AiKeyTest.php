@@ -111,6 +111,20 @@ class AiKeyTest extends TestCase
         $this->assertFalse($user->fresh()->hasAiKey());
     }
 
+    public function test_google_blocking_the_server_saves_the_key_and_says_it_is_not_the_users_fault(): void
+    {
+        $page = '<!DOCTYPE html><html><head><title>Error 403 (Forbidden)!!1</title><style>*{margin:0;padding:0}</style></head><body><p><b>403.</b> That’s an error.</p><p>Your client does not have permission to get URL from this server.</p></body></html>';
+        Http::fake(['gemini.test/*' => Http::response($page, 403, ['Content-Type' => 'text/html'])]);
+        [$user, $headers] = $this->userWithToken();
+
+        $this->withHeaders($headers)->putJson('/api/me/ai-key', ['api_key' => self::KEY])
+            ->assertOk()
+            ->assertJsonPath('data.ai_key.status', 'unverified')
+            ->assertJsonPath('data.verification.message', fn (string $m) => str_contains($m, 'not with your key') && ! str_contains($m, '{'));
+
+        $this->assertTrue($user->fresh()->hasAiKey());
+    }
+
     public function test_malformed_keys_are_rejected_without_calling_google(): void
     {
         [, $headers] = $this->userWithToken();

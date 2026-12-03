@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Actions\Projects\DeleteProjectAction;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\SessionResource;
 use App\Models\Project;
 use App\Models\User;
 use App\Notifications\InApp\PlanChanged;
@@ -105,6 +106,31 @@ class AdminUserController extends Controller
         AppLog::info('admin.user_usage_reset', ['admin' => $request->user()->uuid, 'user' => $user->uuid]);
 
         return $this->show($user->refresh());
+    }
+
+    /** Every device this user is signed in on, newest activity first, for the admin manage panel. */
+    public function sessions(User $user): JsonResponse
+    {
+        $sessions = $user->tokens()
+            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->orderByRaw('COALESCE(last_used_at, created_at) DESC')
+            ->get();
+
+        return $this->successResponse(['sessions' => SessionResource::collection($sessions)], 'Sessions retrieved');
+    }
+
+    /** Signs out one of the user's devices. */
+    public function signOutSession(Request $request, User $user, int $session): JsonResponse
+    {
+        $token = $user->tokens()->whereKey($session)->first();
+        if (! $token) {
+            return $this->errorResponse('That device is already signed out.', 404);
+        }
+
+        $token->delete();
+        AppLog::info('admin.user_session_revoked', ['admin' => $request->user()->uuid, 'user' => $user->uuid, 'token' => $session]);
+
+        return $this->successResponse(null, 'Device signed out.');
     }
 
     public function signOutEverywhere(Request $request, User $user): JsonResponse

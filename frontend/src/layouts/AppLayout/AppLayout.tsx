@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { Sidebar } from '../../components/Sidebar/Sidebar';
 import { Navbar } from '../../components/Navbar/Navbar';
+import { LiveNoticeBanner } from '../../components/LiveNotice/LiveNoticeBanner';
 import { ShortcutsDialog } from '../../components/ShortcutsDialog/ShortcutsDialog';
 import { AppTour } from '../../components/Tour/AppTour';
 import { useTourStore } from '../../stores/tourStore';
@@ -65,6 +66,7 @@ export const AppLayout: React.FC = () => {
       <Sidebar isOpen={navOpen} onClose={() => setNavOpen(false)} />
       {navOpen && <div className="app-nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />}
       <div className="app-main-content">
+        <LiveNoticeBanner />
         <Navbar title={title} onMenuClick={() => setNavOpen(true)} onHelpClick={() => setShortcutsOpen(true)} />
         <main id="main-content" className="app-page-wrapper" tabIndex={-1}>
           <Outlet />

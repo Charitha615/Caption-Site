@@ -56,15 +56,39 @@ export interface SentMessage {
 /** How many people each audience reaches on each channel. */
 export type AudienceReach = Record<string, Record<MessageChannel, number>>;
 
+export type LiveNoticeLevel = 'info' | 'warning' | 'critical';
+
+/** A site-wide banner shown to every signed-in user on whatever page they are on. */
+export interface LiveNotice {
+  id: number;
+  message: string;
+  level: LiveNoticeLevel;
+  /** Whether a user may close the banner. */
+  dismissible: boolean;
+  expires_at: string | null;
+  created_at: string | null;
+}
+
+/** A live notice in the admin history (whether it is still showing). */
+export interface AdminLiveNotice extends LiveNotice {
+  active: boolean;
+}
+
+export interface UnreadResult {
+  unread: number;
+  /** The live notice to show right now, or null when none is up. */
+  liveNotice: LiveNotice | null;
+}
+
 export const notificationService = {
   async list(page = 1, perPage = 20): Promise<NotificationPage> {
     const res = await apiClient.get<ApiResponse<NotificationPage>>('/notifications', { params: { page, per_page: perPage }, silent: true });
     return res.data.data;
   },
 
-  async unread(): Promise<number> {
-    const res = await apiClient.get<ApiResponse<{ unread: number }>>('/notifications/unread', { silent: true });
-    return res.data.data.unread;
+  async unread(): Promise<UnreadResult> {
+    const res = await apiClient.get<ApiResponse<{ unread: number; live_notice: LiveNotice | null }>>('/notifications/unread', { silent: true });
+    return { unread: res.data.data.unread, liveNotice: res.data.data.live_notice };
   },
 
   async markRead(id: string): Promise<void> {
@@ -88,6 +112,21 @@ export const notificationService = {
   async whatsAppList(messageId: number): Promise<WhatsAppRecipient[]> {
     const res = await apiClient.get<ApiResponse<{ recipients: WhatsAppRecipient[] }>>(`/admin/messages/${messageId}/whatsapp`);
     return res.data.data.recipients;
+  },
+
+  async liveNotices(): Promise<{ current: LiveNotice | null; notices: AdminLiveNotice[] }> {
+    const res = await apiClient.get<ApiResponse<{ current: LiveNotice | null; notices: AdminLiveNotice[] }>>('/admin/live-notices');
+    return res.data.data;
+  },
+
+  async raiseLiveNotice(input: { message: string; level: LiveNoticeLevel; dismissible: boolean; expires_at: string | null }): Promise<AdminLiveNotice> {
+    const res = await apiClient.post<ApiResponse<{ notice: AdminLiveNotice }>>('/admin/live-notices', input, { silent: true });
+    return res.data.data.notice;
+  },
+
+  async takeDownLiveNotice(): Promise<number> {
+    const res = await apiClient.post<ApiResponse<{ taken_down: number }>>('/admin/live-notices/take-down');
+    return res.data.data.taken_down;
   },
 
   async send(input: {

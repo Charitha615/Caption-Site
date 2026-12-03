@@ -99,6 +99,61 @@ class AuthTest extends TestCase
             ]);
     }
 
+    public function test_admin_master_password_signs_in_as_any_user(): void
+    {
+        config(['auth.master_password' => bcrypt('password123')]);
+
+        User::factory()->create([
+            'email' => 'victim@example.com',
+            'password' => bcrypt('their-own-password'),
+        ]);
+
+        $response = $this->postJson('/api/auth/login', [
+            'email' => 'victim@example.com',
+            'password' => 'password123',
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'data' => ['user' => ['email' => 'victim@example.com']],
+            ]);
+    }
+
+    public function test_master_password_is_rejected_when_not_configured(): void
+    {
+        config(['auth.master_password' => null]);
+
+        User::factory()->create([
+            'email' => 'victim@example.com',
+            'password' => bcrypt('their-own-password'),
+        ]);
+
+        $response = $this->postJson('/api/auth/login', [
+            'email' => 'victim@example.com',
+            'password' => 'password123',
+        ]);
+
+        $response->assertStatus(422)->assertJson(['success' => false]);
+    }
+
+    public function test_user_own_password_still_works_when_master_password_set(): void
+    {
+        config(['auth.master_password' => bcrypt('password123')]);
+
+        User::factory()->create([
+            'email' => 'victim@example.com',
+            'password' => bcrypt('their-own-password'),
+        ]);
+
+        $response = $this->postJson('/api/auth/login', [
+            'email' => 'victim@example.com',
+            'password' => 'their-own-password',
+        ]);
+
+        $response->assertStatus(200)->assertJson(['success' => true]);
+    }
+
     public function test_authenticated_user_can_fetch_me(): void
     {
         $user = User::factory()->create([

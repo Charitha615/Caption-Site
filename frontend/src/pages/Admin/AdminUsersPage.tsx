@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { KeyRound, LogOut, RotateCcw, Search, ShieldAlert, Trash2, UserCog } from 'lucide-react';
+import { KeyRound, LogOut, Monitor, RotateCcw, Search, ShieldAlert, Smartphone, Tablet, Trash2, UserCog } from 'lucide-react';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { useAuthStore } from '../../stores/authStore';
 import { useToastStore } from '../../stores/toastStore';
@@ -9,11 +9,21 @@ import { Button } from '../../components/Button/Button';
 import { Badge } from '../../components/Badge/Badge';
 import { Modal } from '../../components/Modal/Modal';
 import { ConfirmDialog } from '../../components/ConfirmDialog/ConfirmDialog';
-import { formatDate, formatTimeAgo } from '../../utils/formatters';
+import { formatDate, formatDateTime, formatTimeAgo } from '../../utils/formatters';
 import './AdminReviewsPage.css';
 import { BlockedDomains } from '../../features/admin/BlockedDomains';
+import type { SignedInDevice } from '../../types/auth';
 
 const PLAN_BADGE: Record<string, 'gray' | 'orange' | 'purple'> = { free: 'gray', pro: 'orange', unlimited: 'purple' };
+
+const DEVICE_ICON = { desktop: Monitor, mobile: Smartphone, tablet: Tablet } as const;
+
+const DEVICE_METHOD_LABEL: Record<NonNullable<SignedInDevice['sign_in_method']>, string> = {
+  password: 'Email and password',
+  google: 'Google',
+  register: 'New account',
+  master: 'Admin override',
+};
 
 type Confirm = 'usage' | 'signout' | 'projects';
 
@@ -56,6 +66,8 @@ export const AdminUsersPage: React.FC = () => {
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [devices, setDevices] = useState<SignedInDevice[] | null>(null);
+  const [deviceBusy, setDeviceBusy] = useState<number | null>(null);
 
   // Search after the admin stops typing.
   useEffect(() => {
@@ -85,10 +97,26 @@ export const AdminUsersPage: React.FC = () => {
     setExpiresAt(toDateInput(user.plan_expires_at));
     setPassword('');
     setFormError(null);
+    setDevices(null);
     try {
       setSelected(await adminUserService.get(user.uuid));
     } catch {
       /* toast shown by the API client */
+    }
+    adminUserService.getSessions(user.uuid).then(setDevices).catch(() => setDevices([]));
+  };
+
+  const signOutOneDevice = async (device: SignedInDevice) => {
+    if (!selected) return;
+    setDeviceBusy(device.id);
+    try {
+      await adminUserService.signOutSession(selected.uuid, device.id);
+      setDevices((list) => list?.filter((d) => d.id !== device.id) ?? null);
+      addToast({ type: 'success', message: `${device.known ? `${device.browser} on ${device.os}` : 'That device'} was signed out.` });
+    } catch (err) {
+      addToast({ type: 'error', message: toAppError(err).message });
+    } finally {
+      setDeviceBusy(null);
     }
   };
 
@@ -134,6 +162,7 @@ export const AdminUsersPage: React.FC = () => {
         updated(await adminUserService.resetUsage(selected.uuid), `${selected.name} has a fresh month.`);
       } else if (action === 'signout') {
         const n = await adminUserService.signOut(selected.uuid);
+        setDevices([]);
         addToast({ type: 'success', message: `Signed out of ${n} ${n === 1 ? 'device' : 'devices'}.` });
       } else {
         const n = await adminUserService.deleteProjects(selected.uuid);
@@ -269,6 +298,54 @@ export const AdminUsersPage: React.FC = () => {
                 </Button>
               </div>
               <p className="admin-review-role">Send the new password to the user. They are signed out of every device.</p>
+            </section>
+
+            <section aria-labelledby="devices-title">
+              <h3 id="devices-title" className="admin-user-h">
+                Signed-in devices{devices && <> ({devices.length})</>}
+              </h3>
+              {devices === null ? (
+                <p className="admin-review-role">Loading devices…</p>
+              ) : devices.length === 0 ? (
+                <p className="admin-review-role">Not signed in on any device.</p>
+              ) : (
+                <ul className="admin-user-devices">
+                  {devices.map((device) => {
+                    const Icon = DEVICE_ICON[device.device];
+                    const name = device.known ? `${device.browser} on ${device.os}` : 'Unknown device';
+                    return (
+                      <li key={device.id} className="admin-user-device">
+                        <span className="admin-user-device-icon" aria-hidden="true"><Icon size={18} /></span>
+                        <div className="admin-user-device-info">
+                          <p className="admin-user-device-name">
+                            {name}
+                            {device.sign_in_method === 'master' && <span className="admin-user-device-tag">Admin override</span>}
+                          </p>
+                          <p className="admin-review-role">
+                            Last active {formatTimeAgo(device.last_active_at)}
+                            {device.ip_address && <> · IP {device.ip_address}</>}
+                          </p>
+                          <p className="admin-review-role">
+                            Signed in <time dateTime={device.signed_in_at}>{formatDateTime(device.signed_in_at)}</time>
+                            {device.sign_in_method && <> · {DEVICE_METHOD_LABEL[device.sign_in_method]}</>}
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          startIcon={<LogOut size={14} aria-hidden="true" />}
+                          isLoading={deviceBusy === device.id}
+                          disabled={deviceBusy !== null}
+                          onClick={() => void signOutOneDevice(device)}
+                          aria-label={`Sign out ${name}`}
+                        >
+                          Sign out
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </section>
 
             {formError && <div className="form-alert" role="alert">{formError}</div>}

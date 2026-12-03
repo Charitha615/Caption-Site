@@ -49,10 +49,10 @@ class ProcessUploadedVideoJob implements ShouldBeUnique, ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     /** Attempts in total; extra attempts are used only while Google is overloaded. */
-    public int $tries = 4;
+    public int $tries = 6;
 
     /** Minutes to wait before re-trying an overloaded AI, per attempt. */
-    public const OVERLOAD_BACKOFF_MINUTES = [1, 3, 5];
+    public const OVERLOAD_BACKOFF_MINUTES = [1, 3, 5, 10, 15];
 
     public int $timeout = 2700;
 
@@ -205,7 +205,7 @@ class ProcessUploadedVideoJob implements ShouldBeUnique, ShouldQueue
             return false;
         }
 
-        $minutes = self::OVERLOAD_BACKOFF_MINUTES[$attempt - 1] ?? 5;
+        $minutes = self::OVERLOAD_BACKOFF_MINUTES[$attempt - 1] ?? 15;
         $project->update([
             'status' => Project::STATUS_UPLOADED,
             'processing_error' => "Google is busy right now — retrying automatically in about {$minutes} minute".($minutes > 1 ? 's' : '')." (attempt {$attempt} of ".($this->tries - 1).').',

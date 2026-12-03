@@ -1,10 +1,12 @@
 import { create } from 'zustand';
-import { notificationService, type AppNotification } from '../services/notificationService';
+import { notificationService, type AppNotification, type LiveNotice } from '../services/notificationService';
 
 interface NotificationState {
   unread: number;
   /** The latest few, for the bell's dropdown. */
   recent: AppNotification[];
+  /** The site-wide banner showing now (set by the same poll as the unread count). */
+  liveNotice: LiveNotice | null;
   loaded: boolean;
   refreshUnread: () => Promise<void>;
   loadRecent: () => Promise<void>;
@@ -16,12 +18,13 @@ interface NotificationState {
 export const useNotificationStore = create<NotificationState>((set, get) => ({
   unread: 0,
   recent: [],
+  liveNotice: null,
   loaded: false,
   refreshUnread: async () => {
-    const unread = await notificationService.unread();
+    const { unread, liveNotice } = await notificationService.unread();
     // Something new arrived: the dropdown list is out of date.
     if (unread !== get().unread) set({ loaded: false });
-    set({ unread });
+    set({ unread, liveNotice });
   },
   loadRecent: async () => {
     const page = await notificationService.list(1, 8);

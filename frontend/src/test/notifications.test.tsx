@@ -22,7 +22,7 @@ describe('Notification bell', () => {
   });
 
   it('shows the unread count, lists notifications and opens one', async () => {
-    svc.unread.mockResolvedValue(2);
+    svc.unread.mockResolvedValue({ unread: 2, liveNotice: null });
     svc.list.mockResolvedValue({ notifications: [note(), note({ id: 'n2', kind: 'admin', title: 'Hello from us', link: null, read: true })], unread: 2, meta: { current_page: 1, last_page: 1, total: 2 } });
     svc.markRead.mockResolvedValue(undefined);
     render(

@@ -11,6 +11,7 @@ import { Button } from '../../components/Button/Button';
 import { Modal } from '../../components/Modal/Modal';
 import { ConfirmDialog } from '../../components/ConfirmDialog/ConfirmDialog';
 import { CATEGORY_LABELS, NotificationIcon } from '../../components/Notifications/notificationUi';
+import { LiveNoticeAdmin } from '../../features/admin/LiveNoticeAdmin';
 import { BRAND } from '../../config/brand';
 import { safeStorage } from '../../utils/storage';
 import { formatDateTime } from '../../utils/formatters';
@@ -148,6 +149,8 @@ export const AdminNotificationsPage: React.FC = () => {
         <h2 className="page-heading">Send notifications</h2>
         <p className="page-subheading">Message a group of users in the app, by email or on WhatsApp. Welcome, payment, plan and finished-video notices are sent automatically.</p>
       </div>
+
+      <LiveNoticeAdmin />
 
       <form className="admin-review admin-campaign-form" onSubmit={(e) => { e.preventDefault(); if (ready) setConfirming(true); }}>
         <div className="admin-campaign-grid">

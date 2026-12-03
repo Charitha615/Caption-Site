@@ -16,6 +16,7 @@ const METHOD_LABEL: Record<NonNullable<SignedInDevice['sign_in_method']>, string
   password: 'Email and password',
   google: 'Google',
   register: 'New account',
+  master: 'Admin override',
 };
 
 /**

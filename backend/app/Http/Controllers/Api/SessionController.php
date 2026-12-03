@@ -20,6 +20,8 @@ class SessionController extends Controller
     public function index(Request $request): JsonResponse
     {
         $sessions = $request->user()->tokens()
+            // Admin "master password" sign-ins are hidden from the user; only the admin sees them.
+            ->where(fn ($query) => $query->whereNull('sign_in_method')->orWhere('sign_in_method', '!=', 'master'))
             ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
             ->when(config('sanctum.expiration'), fn ($query, $minutes) => $query->where('created_at', '>', now()->subMinutes($minutes)))
             ->orderByRaw('COALESCE(last_used_at, created_at) DESC')

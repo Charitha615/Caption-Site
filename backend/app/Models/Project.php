@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 
@@ -59,6 +60,7 @@ class Project extends Model
         'height' => 'integer',
         'fps' => 'float',
         'settings' => 'array',
+        'last_active_at' => 'datetime',
     ];
 
     protected static function boot(): void
@@ -69,6 +71,7 @@ class Project extends Model
             if (empty($project->uuid)) {
                 $project->uuid = (string) Str::uuid();
             }
+            $project->last_active_at ??= now();
         });
     }
 
@@ -135,6 +138,38 @@ class Project extends Model
     public function isProcessing(): bool
     {
         return in_array($this->status, self::PROCESSING_STATUSES, true);
+    }
+
+    /** Statuses during which a job works on the project's files: never deleted as inactive then. */
+    public const BUSY_STATUSES = [...self::PROCESSING_STATUSES, self::STATUS_RENDERING];
+
+    /**
+     * The owner used the project: restart its inactivity countdown. Written at most every
+     * 10 minutes, and without touching `updated_at` (which orders the project list).
+     */
+    public function markActive(): void
+    {
+        if ($this->last_active_at && $this->last_active_at->gt(now()->subMinutes(10))) {
+            return;
+        }
+        $this->last_active_at = now();
+        static::withoutTimestamps(fn () => $this->saveQuietly());
+    }
+
+    /** When the project is deleted if nobody opens or changes it; null when that is turned off. */
+    public function deletesAt(): ?Carbon
+    {
+        $days = (int) config('captions.inactive_project_days');
+
+        return $days > 0 ? ($this->last_active_at ?? $this->created_at ?? now())->copy()->addDays($days) : null;
+    }
+
+    /** Days until deletesAt(), a part day counting as one (0 once it has passed), or null when turned off. */
+    public function daysUntilDeletion(): ?int
+    {
+        $at = $this->deletesAt();
+
+        return $at ? max(0, (int) ceil(now()->diffInDays($at, false))) : null;
     }
 
     /**

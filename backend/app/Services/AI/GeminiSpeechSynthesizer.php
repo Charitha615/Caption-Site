@@ -117,14 +117,14 @@ class GeminiSpeechSynthesizer implements SpeechSynthesizerInterface
     }
 
     /**
-     * One speech request (the main model, then the fallback), as WAV bytes.
+     * One speech request (the main model, then each fallback model in turn), as WAV bytes.
      *
      * @param  list<array<string, mixed>>  $content  the turns of the user input
      * @param  array<int|string, mixed>  $speechConfig  a list of one voice, or `['speakers' => [...]]`
      */
     private function synthesize(array $content, array $speechConfig): string
     {
-        $models = array_values(array_unique(array_filter([$this->speechModel, (string) config('ai.gemini.tts_fallback_model')])));
+        $models = array_values(array_unique(array_filter([$this->speechModel, ...(array) config('ai.gemini.tts_fallback_models', [])])));
         $lastError = 'The voice could not be made right now. Please try again in a minute.';
         $limit = null; // the last 429 from Google: ['daily' => bool, 'wait' => ?int seconds]
         foreach ($models as $model) {

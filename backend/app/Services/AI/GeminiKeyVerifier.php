@@ -47,9 +47,13 @@ class GeminiKeyVerifier
         }
 
         [$googleMessage, $googleStatus, $reasons] = self::errorDetails($response->json());
+        $blockedServer = false;
         if ($googleMessage === '') {
-            // Not Google's JSON error: usually an HTML page (an IP block, or a proxy/firewall on the host).
-            $googleMessage = mb_substr(trim((string) preg_replace('/\s+/', ' ', strip_tags($response->body()))), 0, 200);
+            // Not Google's JSON error but a web page: Google refusing this server (its IP address),
+            // whatever key is sent. Keep only the page's words, without its <style>.
+            $body = (string) preg_replace('#<(style|script)\b.*?</\1>#is', ' ', $response->body());
+            $googleMessage = mb_substr(trim((string) preg_replace('/\s+/', ' ', strip_tags($body))), 0, 200);
+            $blockedServer = $status === 403;
         }
         // Logged without the key, so the real cause can be read from the server log.
         AppLog::warning('ai.key_verify_failed', ['status' => $status, 'google_status' => $googleStatus, 'reasons' => $reasons, 'google_message' => mb_substr($googleMessage, 0, 300), 'model' => $model]);
@@ -72,6 +76,12 @@ class GeminiKeyVerifier
                 : 'Key verified.';
 
             return ['result' => self::VALID, 'message' => $note];
+        }
+
+        if ($blockedServer) {
+            AppLog::error('ai.server_blocked_by_google', ['status' => $status, 'page' => $googleMessage]);
+
+            return ['result' => self::UNREACHABLE, 'message' => 'Your key was saved. Our server can\'t reach Google AI right now — this is a problem on our side, not with your key, and we\'re working on it.'];
         }
 
         $detail = " (HTTP {$status})".($googleMessage !== '' ? ' Google said: "'.mb_substr($googleMessage, 0, 200).'"' : '');

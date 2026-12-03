@@ -46,6 +46,25 @@ class SessionTest extends TestCase
         $this->assertArrayNotHasKey('token', $phone);
     }
 
+    public function test_admin_master_password_sign_in_is_hidden_from_the_users_device_list(): void
+    {
+        config(['auth.master_password' => Hash::make('password123')]);
+        $user = User::factory()->create(['password' => Hash::make('their-own-password')]);
+
+        // The user's own device, plus an admin signing in with the master password.
+        $own = $this->withHeaders(['User-Agent' => self::CHROME_WINDOWS])
+            ->postJson('/api/auth/login', ['email' => $user->email, 'password' => 'their-own-password'])
+            ->assertOk()->json('data.token');
+        $this->withHeaders(['User-Agent' => self::SAFARI_IPHONE])
+            ->postJson('/api/auth/login', ['email' => $user->email, 'password' => 'password123'])
+            ->assertOk();
+
+        $this->assertSame(2, $user->tokens()->count());
+        $sessions = $this->withToken($own)->getJson('/api/me/sessions')->assertOk()
+            ->assertJsonCount(1, 'data.sessions')->json('data.sessions');
+        $this->assertSame('password', $sessions[0]['sign_in_method']);
+    }
+
     public function test_signing_in_again_on_the_same_device_replaces_its_old_session(): void
     {
         $user = User::factory()->create(['password' => Hash::make('password123')]);

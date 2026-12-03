@@ -58,6 +58,7 @@ Templates: `backend/.env.example` and `frontend/.env.example`. **Never commit `.
 | `FILESYSTEM_DISK` | `local` | Laravel default disk (private) |
 | `MEDIA_DISK` | `local` | Source videos, audio, thumbnails. `s3` for object storage |
 | `EXPORT_DISK` | `local` | Exported files. `s3` for object storage |
+| `INACTIVE_PROJECT_DAYS` | `28` | Projects the owner hasn't opened or changed for this many days are deleted with their videos and exports (`projects:prune-inactive`, daily). `0` = keep forever |
 | `MEDIA_STREAM_TTL` | `720` | Minutes a signed video/thumbnail URL stays valid |
 | `EXPORT_DOWNLOAD_TTL` | `30` | Minutes a signed download URL stays valid |
 | `UPLOAD_CHUNK_SIZE` | `5242880` | Bytes per upload chunk (keep < PHP `post_max_size`) |

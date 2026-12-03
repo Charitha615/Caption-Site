@@ -101,6 +101,24 @@ class AdminUsersTest extends TestCase
         $this->assertSame(1, UsageRecord::where('user_id', $user->id)->count());
     }
 
+    public function test_admin_lists_a_users_devices_and_signs_one_out(): void
+    {
+        [, $headers] = $this->admin();
+        $user = User::factory()->create();
+        $a = $user->createToken('a')->accessToken;
+        $user->createToken('b');
+
+        $sessions = $this->withHeaders($headers)->getJson("/api/admin/users/{$user->uuid}/sessions")
+            ->assertOk()->assertJsonCount(2, 'data.sessions')->json('data.sessions');
+        $this->assertArrayNotHasKey('token', $sessions[0]);
+
+        $this->withHeaders($headers)->deleteJson("/api/admin/users/{$user->uuid}/sessions/{$a->id}")->assertOk();
+        $this->assertSame(1, $user->tokens()->count());
+
+        // Already-gone device: a clear 404, not a silent success.
+        $this->withHeaders($headers)->deleteJson("/api/admin/users/{$user->uuid}/sessions/{$a->id}")->assertNotFound();
+    }
+
     public function test_sign_out_and_delete_projects(): void
     {
         [, $headers] = $this->admin();

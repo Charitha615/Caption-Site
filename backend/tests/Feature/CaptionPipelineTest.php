@@ -269,6 +269,27 @@ class CaptionPipelineTest extends TestCase
         $this->withHeaders($headers)->getJson("/api/projects/{$project->uuid}/status")->assertJsonPath('data.notice', $project->processing_error);
     }
 
+    public function test_a_used_up_daily_quota_fails_at_once_instead_of_requeueing(): void
+    {
+        $this->app->instance(AIProviderInterface::class, new class extends FakeAIProvider
+        {
+            public function transcribe(string $audioFilePath, string $language = 'auto', array $options = []): array
+            {
+                throw new AIProviderException('Captioning has reached its daily limit with Google. Please try again tomorrow.', ['reason' => 'daily_quota']);
+            }
+        });
+        $project = $this->projectWithVideo();
+        $job = new ProcessUploadedVideoJob($project, $project->primaryMediaFile, 'si');
+        $queued = new FakeJob;
+        $job->setJob($queued);
+
+        $job->handle(app(VideoServiceInterface::class), app(AIProviderFactory::class), app(MediaStorage::class), app(UsageService::class));
+
+        $this->assertFalse($queued->isReleased());
+        $this->assertSame(Project::STATUS_FAILED, $project->fresh()->status);
+        $this->assertStringContainsString('daily limit', $project->fresh()->processing_error);
+    }
+
     public function test_status_endpoint_shows_which_part_is_being_transcribed(): void
     {
         [$user, $headers] = $this->userWithToken();

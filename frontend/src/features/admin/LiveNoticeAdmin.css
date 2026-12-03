@@ -1,0 +1,37 @@
+.live-admin { display: flex; flex-direction: column; gap: 14px; }
+.live-admin-head { display: flex; align-items: flex-start; gap: 10px; color: var(--text-muted); }
+.live-admin-head h3 { margin: 0; }
+
+.live-admin-form { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.live-admin-form .input-label { width: 100%; }
+.live-admin-form textarea { resize: vertical; }
+.live-admin-row { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; width: 100%; }
+.live-admin-level { flex: 1 1 200px; }
+.live-admin-check { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; padding-bottom: 10px; }
+
+.live-admin-none { padding: 10px 12px; border-radius: 10px; background: var(--bg-muted); }
+
+.live-admin-current {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+}
+.live-admin-current-icon { display: inline-flex; flex-shrink: 0; }
+.live-admin-current-body { flex: 1; min-width: 0; }
+.live-admin-current-msg { margin: 0 0 2px; font-weight: 600; }
+.live-admin-current--info { background: var(--status-info-bg); color: var(--status-info-text); border-color: var(--status-info-border); }
+.live-admin-current--warning { background: var(--status-warning-bg); color: var(--status-warning-text); border-color: var(--status-warning-border); }
+.live-admin-current--critical { background: var(--status-error-bg); color: var(--status-error-text); border-color: var(--status-error-border); }
+
+.live-admin-history { font-size: 0.88rem; }
+.live-admin-history summary { cursor: pointer; color: var(--text-muted); }
+.live-admin-history ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.live-admin-history li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.live-admin-history-msg { flex: 1; min-width: 160px; }
+.live-admin-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.live-admin-dot--info { background: var(--status-info-text); }
+.live-admin-dot--warning { background: var(--status-warning-text); }
+.live-admin-dot--critical { background: var(--status-error-text); }

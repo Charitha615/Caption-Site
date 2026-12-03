@@ -28,6 +28,9 @@ class ProjectResource extends JsonResource
             'settings' => $this->settings,
             'captions_count' => $this->whenCounted('captions', $this->captions_count),
             'media_files_count' => $this->whenCounted('mediaFiles', $this->media_files_count),
+            // Deleted after this many idle days; any use restarts the count (null = never).
+            'days_left' => $this->daysUntilDeletion(),
+            'deletes_at' => $this->deletesAt()?->toISOString(),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ];

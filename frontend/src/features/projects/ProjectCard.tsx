@@ -6,6 +6,7 @@ import {
   Trash2,
   ExternalLink,
   Film,
+  Hourglass,
 } from 'lucide-react';
 import type { Project } from '../../types/project';
 import { formatDuration, formatDate, getLanguageLabel } from '../../utils/formatters';
@@ -159,7 +160,20 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete }) =
           <span title={`Language: ${langInfo.label}`}>
             {langInfo.flag} {langInfo.label}
           </span>
-          <span>{formatDate(project.created_at)}</span>
+          <span className="project-meta-end">
+            {project.days_left != null && (
+              <span
+                className="project-expiry"
+                title={`Deleted${project.deletes_at ? ` on ${formatDate(project.deletes_at)}` : ''} unless you open or change it. Any use restarts the count.`}
+              >
+                <Badge variant={project.days_left <= 2 ? 'red' : project.days_left <= 7 ? 'amber' : 'gray'}>
+                  <Hourglass size={11} aria-hidden="true" />
+                  {project.days_left === 0 ? 'Deleted today' : `${project.days_left} day${project.days_left === 1 ? '' : 's'} left`}
+                </Badge>
+              </span>
+            )}
+            <span>{formatDate(project.created_at)}</span>
+          </span>
         </div>
       </div>
     </article>

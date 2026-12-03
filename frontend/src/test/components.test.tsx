@@ -122,6 +122,22 @@ describe('ProjectCard', () => {
     await userEvent.click(deleteProject);
     expect(onDelete).toHaveBeenCalledWith(mockProject);
   });
+
+  it('shows how many days are left before an unused project is deleted', () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <ProjectCard project={{ ...mockProject, days_left: 27, deletes_at: '2026-12-30T10:00:00Z' }} />
+      </MemoryRouter>
+    );
+    expect(screen.getByText('27 days left')).toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <ProjectCard project={{ ...mockProject, days_left: 1 }} />
+      </MemoryRouter>
+    );
+    expect(screen.getByText('1 day left').closest('.badge')).toHaveClass('badge-red');
+  });
 });
 
 describe('Dropdown inside a clipping container', () => {

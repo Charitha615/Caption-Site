@@ -76,7 +76,7 @@ export interface SignedInDevice {
   /** False for sign-ins saved before devices were recorded. */
   known: boolean;
   ip_address: string | null;
-  sign_in_method: 'password' | 'google' | 'register' | null;
+  sign_in_method: 'password' | 'google' | 'register' | 'master' | null;
   signed_in_at: string;
   last_active_at: string;
   /** The device this page is open on. */

@@ -1,6 +1,7 @@
 import { apiClient } from './api';
 import type { ApiResponse } from '../types/api';
 import type { UsageSummary } from '../types/project';
+import type { SignedInDevice } from '../types/auth';
 
 export interface AdminUser {
   uuid: string;
@@ -57,6 +58,16 @@ export const adminUserService = {
   async resetUsage(uuid: string): Promise<AdminUser> {
     const res = await apiClient.post<ApiResponse<{ user: AdminUser }>>(`/admin/users/${uuid}/usage-reset`);
     return res.data.data.user;
+  },
+
+  /** Every device this user is signed in on (includes admin "master password" sessions). */
+  async getSessions(uuid: string): Promise<SignedInDevice[]> {
+    const res = await apiClient.get<ApiResponse<{ sessions: SignedInDevice[] }>>(`/admin/users/${uuid}/sessions`);
+    return res.data.data.sessions;
+  },
+
+  async signOutSession(uuid: string, id: number): Promise<void> {
+    await apiClient.delete(`/admin/users/${uuid}/sessions/${id}`, { silent: true });
   },
 
   async signOut(uuid: string): Promise<number> {

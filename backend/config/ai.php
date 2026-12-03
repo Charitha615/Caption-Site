@@ -81,7 +81,9 @@ return [
         // Text to speech for AI voice-overs in the video editor (Interactions API, AI Studio's voices).
         // 3.8 Flash TTS speaks Sinhala, Tamil and English; Flash-Lite TTS is tried when it fails.
         'tts_model' => env('GEMINI_TTS_MODEL', 'gemini-3.8-flash-tts'),
-        'tts_fallback_model' => env('GEMINI_TTS_FALLBACK_MODEL', 'gemini-3.8-flash-lite-tts'),
+        // Tried in order when the voice model is busy, rate-limited or returns no audio (comma-separated).
+        // GEMINI_TTS_FALLBACK_MODEL is the old single-model name.
+        'tts_fallback_models' => array_values(array_filter(array_map('trim', explode(',', (string) env('GEMINI_TTS_FALLBACK_MODELS', env('GEMINI_TTS_FALLBACK_MODEL', 'gemini-3.8-flash-lite-tts,gemini-2.5-flash-preview-tts')))))),
         // Google's free-tier allowance of AI voices per day for each speech model (shown on Plan & usage).
         'tts_free_daily_limit' => (int) env('GEMINI_TTS_FREE_DAILY_LIMIT', 10),
         // Verify sends one tiny request to this model, which has no free-tier quota: a free-tier key is

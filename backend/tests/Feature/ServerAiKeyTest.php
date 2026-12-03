@@ -26,7 +26,7 @@ class ServerAiKeyTest extends TestCase
         config([
             'ai.provider' => 'gemini',
             'ai.gemini.api_key' => self::SERVER_KEY,
-            'ai.gemini.tts_fallback_model' => '',
+            'ai.gemini.tts_fallback_models' => [],
             'plans.plans.pro.server_voice_characters_per_day' => 10,
         ]);
     }

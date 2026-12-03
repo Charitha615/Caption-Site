@@ -18,7 +18,7 @@ class IssueAccessToken
      * Reads the current request when called (not when built): controllers and their
      * dependencies can outlive one request, so a request captured earlier may be stale.
      *
-     * @param  'password'|'google'|'register'  $method
+     * @param  'password'|'google'|'register'|'master'  $method
      * @return string the plain-text token for the client
      */
     public function execute(User $user, string $method, ?string $deviceName = null): string

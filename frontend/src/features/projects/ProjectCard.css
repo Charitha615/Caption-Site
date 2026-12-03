@@ -126,6 +126,17 @@
   border-top: 1px solid var(--border-light);
 }
 
+.project-meta-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.project-expiry .badge {
+  gap: 4px;
+  white-space: nowrap;
+}
+
 .project-actions-btn {
   padding: 4px;
   color: var(--text-muted);

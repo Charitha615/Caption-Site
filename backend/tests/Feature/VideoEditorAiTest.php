@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Tests\TestCase;
 
 class VideoEditorAiTest extends TestCase
@@ -97,7 +98,7 @@ class VideoEditorAiTest extends TestCase
     public function test_plan_and_usage_shows_ai_voices_and_googles_daily_limit_until_a_voice_works_again(): void
     {
         [, $headers] = $this->userWithToken(['plan' => 'pro', 'plan_expires_at' => now()->addMonth()]);
-        config(['ai.gemini.tts_fallback_model' => '']);
+        config(['ai.gemini.tts_fallback_models' => []]);
         $this->mock(AIProviderFactory::class, fn ($m) => $m->shouldReceive('speechFor')->andReturnUsing(fn () => [new GeminiSpeechSynthesizer('test-key', 'tts-main'), false]));
         Http::fake(['*/interactions' => Http::sequence()
             ->push(['error' => ['code' => 429, 'message' => 'Rate limit exceeded (limit: 10 requests per day on Free Tier). Please retry in 15m52s.']], 429)
@@ -161,7 +162,7 @@ class VideoEditorAiTest extends TestCase
 
     public function test_gemini_speech_tries_the_lite_model_when_the_main_one_returns_no_audio(): void
     {
-        config(['ai.gemini.tts_fallback_model' => 'tts-lite']);
+        config(['ai.gemini.tts_fallback_models' => ['tts-lite']]);
         Http::fake(['*/interactions' => Http::sequence()
             ->push(['status' => 'completed', 'steps' => [['type' => 'model_output', 'content' => []]]])
             ->push(['output_audio' => ['data' => base64_encode(str_repeat("\1\0", 2400))]])]);
@@ -174,9 +175,27 @@ class VideoEditorAiTest extends TestCase
         $this->assertSame('tts-lite', $synth->model());
     }
 
+    public function test_voices_move_through_every_fallback_model_when_google_stays_busy(): void
+    {
+        Sleep::fake();
+        config(['ai.gemini.tts_fallback_models' => ['tts-lite', 'tts-old']]);
+        $busy = ['error' => ['code' => 503, 'message' => 'The model is overloaded.']];
+        Http::fake([
+            '*/interactions' => fn ($request) => $request['model'] === 'models/tts-old'
+                ? Http::response(['output_audio' => ['data' => base64_encode(str_repeat("\1\0", 2400))]])
+                : Http::response($busy, 503),
+        ]);
+
+        $synth = new GeminiSpeechSynthesizer('test-key', 'tts-main');
+        $synth->speak('Hello', 'Kore');
+
+        $this->assertSame('tts-old', $synth->model());
+        Http::assertSentCount(5); // main and lite: first try + one retry each; old answers
+    }
+
     public function test_a_used_up_daily_voice_quota_gives_a_clear_message_without_retrying(): void
     {
-        config(['ai.gemini.tts_fallback_model' => 'tts-lite']);
+        config(['ai.gemini.tts_fallback_models' => ['tts-lite']]);
         $error = fn (string $model) => ['error' => ['code' => 429, 'message' => "Rate limit exceeded for model {$model} (limit: 10 requests per day on Free Tier). Please retry in 15m52s or upgrade your tier at https://ai.dev/rate-limit."]];
         Http::fake(['*/interactions' => Http::sequence()->push($error('tts-main'), 429)->push($error('tts-lite'), 429)]);
 

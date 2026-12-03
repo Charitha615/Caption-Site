@@ -176,6 +176,19 @@ class GeminiProviderTest extends TestCase
         $this->provider()->transcribe($this->audio, 'si');
     }
 
+    public function test_a_used_up_daily_quota_on_every_model_is_reported_as_daily_not_overloaded(): void
+    {
+        config(['ai.gemini.fallback_models' => ['backup-model']]);
+        Http::fake(['gemini.test/*' => Http::response(['error' => ['code' => 429, 'message' => 'Quota exceeded for metric: generate_content_requests, limit: 10000 per day.']], 429)]);
+
+        try {
+            $this->provider()->transcribe($this->audio, 'si');
+            $this->fail('Expected the daily quota error.');
+        } catch (AIProviderException $e) {
+            $this->assertSame('daily_quota', $e->context['reason']);
+        }
+    }
+
     public function test_thinking_is_kept_low_for_gemini_3_models(): void
     {
         config(['ai.gemini.model' => 'gemini-3.8-flash']);

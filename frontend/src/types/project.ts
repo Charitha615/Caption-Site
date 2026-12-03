@@ -60,6 +60,9 @@ export interface Project {
   settings?: Record<string, unknown> | null;
   captions_count?: number;
   media_files_count?: number;
+  /** Days until the project is deleted for being unused (any use restarts the count); null = never. */
+  days_left?: number | null;
+  deletes_at?: string | null;
   created_at: string;
   updated_at: string;
 }

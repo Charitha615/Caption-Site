@@ -119,7 +119,12 @@ class GeminiAIProvider implements AIProviderInterface
                     'provider' => 'gemini', 'model' => $model, 'status' => $status,
                     'provider_error' => mb_substr((string) ($response->json('error.message') ?? ''), 0, 300),
                 ]);
-                $lastOverload = $status === 404 ? $lastOverload : 'overloaded';
+                $lastOverload = match (true) {
+                    $status === 404 => $lastOverload,
+                    // A used-up daily quota: retrying later today only burns more calls.
+                    $status === 429 && GeminiQuota::isDailyLimit($response) => 'daily_quota',
+                    default => 'overloaded',
+                };
 
                 continue;
             }
@@ -131,9 +136,13 @@ class GeminiAIProvider implements AIProviderInterface
             return $this->parse($response, $language, $duration);
         }
 
-        throw new AIProviderException($lastOverload === 'timeout'
-            ? 'Google took too long to answer. It is probably overloaded right now — please retry in a few minutes.'
-            : 'Google is overloaded right now (high demand). Please retry in a few minutes.', ['reason' => $lastOverload ?? 'overloaded']);
+        throw new AIProviderException(match ($lastOverload) {
+            'timeout' => 'Google took too long to answer. It is probably overloaded right now — please retry in a few minutes.',
+            'daily_quota' => $this->isUserKey
+                ? 'Your Google API key has used its daily AI limit. Try again tomorrow, or turn on billing for the key in Google AI Studio.'
+                : 'Captioning has reached its daily limit with Google. Please try again tomorrow.',
+            default => 'Google is overloaded right now (high demand). Please retry in a few minutes.',
+        }, ['reason' => $lastOverload ?? 'overloaded']);
     }
 
     protected function send(string $model, array $mediaPart, string $language, bool $withThinkingConfig): Response
