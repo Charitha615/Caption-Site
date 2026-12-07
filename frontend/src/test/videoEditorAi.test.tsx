@@ -9,6 +9,7 @@ import { findSilences, partWav, splitAtPauses } from '../features/videoEditor/ai
 import { denoiseChannel } from '../features/videoEditor/ai/denoise';
 import { toSrt } from '../features/videoEditor/ai/subtitles';
 import { VideoEditorPage } from '../pages/VideoEditor/VideoEditorPage';
+import { aiService } from '../features/videoEditor/ai/aiService';
 
 const video: MediaItem = { id: 'm-video', kind: 'video', name: 'vlog.mp4', url: 'blob:vlog', duration: 10, width: 1920, height: 1080 };
 const store = () => useVideoEditorStore.getState();
@@ -409,10 +410,26 @@ describe('Import from a link', () => {
     await user.click(screen.getByRole('button', { name: 'AI tools' }));
     const button = screen.getByRole('button', { name: /Download and import/ });
     expect(button).toBeDisabled();
-    await user.type(screen.getByLabelText('Video link'), 'https://www.tiktok.com/@kandy/video/123');
+    await user.type(screen.getByLabelText(/Video links/), 'https://www.tiktok.com/@kandy/video/123');
     expect(screen.getByRole('button', { name: /Download TikTok \(no watermark\)/ })).toBeDisabled();
     await user.click(screen.getByLabelText('I own this video or have permission to use it'));
     expect(screen.getByRole('button', { name: /Download TikTok \(no watermark\)/ })).toBeEnabled();
+  });
+
+  it('downloads many links one after another and lists what failed', async () => {
+    const spy = vi.spyOn(aiService, 'importLink').mockRejectedValue(new Error('gone'));
+    const user = userEvent.setup();
+    render(<MemoryRouter><VideoEditorPage /></MemoryRouter>);
+    await user.click(screen.getByRole('button', { name: 'AI tools' }));
+    await user.type(screen.getByLabelText(/Video links/), 'https://www.tiktok.com/@a/video/1{Enter}https://www.tiktok.com/@b/video/2 not-a-link');
+    expect(screen.getByText(/2 links, 1 is not a link/)).toBeInTheDocument();
+    await user.click(screen.getByLabelText('I own these videos or have permission to use them'));
+    await user.click(screen.getByRole('button', { name: /Download 2 TikToks/ }));
+    expect(await screen.findByRole('button', { name: 'Try the 2 again' })).toBeInTheDocument();
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy.mock.calls.map((c) => c[0])).toEqual(['https://www.tiktok.com/@a/video/1', 'https://www.tiktok.com/@b/video/2']);
+    expect(screen.getAllByText('Failed')).toHaveLength(2);
+    spy.mockRestore();
   });
 });
 
@@ -424,12 +441,52 @@ describe('Deleting a clip after typing in a text box', () => {
     s.addMedia({ id: 'm-link', kind: 'video', name: 'tiktok.mp4', url: 'blob:link', duration: 8, width: 720, height: 1280 });
     s.addMediaClip('m-link');
     await user.click(screen.getByRole('button', { name: 'AI tools' }));
-    await user.type(screen.getByLabelText('Video link'), 'https://example.com/a.mp4');
+    await user.type(screen.getByLabelText(/Video links/), 'https://example.com/a.mp4');
     const clipEl = await screen.findByRole('button', { name: /^video clip tiktok\.mp4/ });
     fireEvent.pointerDown(clipEl, { button: 0, clientX: 10 });
     fireEvent.pointerUp(window);
     expect(clipEl).toHaveFocus();
     await user.keyboard('{Delete}');
     expect(useVideoEditorStore.getState().clips.filter((c) => c.mediaId === 'm-link')).toHaveLength(0);
+  });
+});
+
+describe('Subtitle lines: copy and import', () => {
+  beforeEach(() => store().reset());
+
+  it('copies every line as SRT and pastes corrected text back without moving the timings', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    store().setSubtitles([
+      { start: 0, end: 2, text: 'helo' },
+      { start: 2.5, end: 4, text: 'wrld' },
+    ]);
+    render(<MemoryRouter><VideoEditorPage /></MemoryRouter>);
+    await user.click(screen.getByRole('button', { name: 'Subtitles' }));
+    expect(screen.getByRole('heading', { name: 'Lines (2)' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Subtitle 1 at 00:00.0')).toHaveValue('helo');
+
+    await user.click(screen.getByRole('button', { name: /Copy all/ }));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('00:00:02,500 --> 00:00:04,000\nwrld'));
+
+    await user.click(screen.getByRole('button', { name: /^Import$/ }));
+    fireEvent.change(screen.getByLabelText('Subtitles to import'), { target: { value: 'hello\nworld' } });
+    expect(screen.getByLabelText(/Update text only/)).toBeChecked();
+    await user.click(screen.getByRole('button', { name: /Update text/ }));
+    const lines = store().clips.filter((c) => c.kind === 'text').sort((a, b) => a.start - b.start);
+    expect(lines.map((c) => [c.start, c.text])).toEqual([[0, 'hello'], [2.5, 'world']]);
+  });
+
+  it('imports an SRT with its own timings when there are no subtitles yet', async () => {
+    const user = userEvent.setup();
+    render(<MemoryRouter><VideoEditorPage /></MemoryRouter>);
+    await user.click(screen.getByRole('button', { name: 'Subtitles' }));
+    await user.click(screen.getByRole('button', { name: /Import subtitles/ }));
+    fireEvent.change(screen.getByLabelText('Subtitles to import'), { target: { value: '1\n00:00:01,000 --> 00:00:03,000\nආයුබෝවන්\n\n2\n00:00:04,000 --> 00:00:05,500\nHi' } });
+    expect(screen.getByText(/2 lines with timings from the file/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Import$/ }));
+    const lines = store().clips.filter((c) => c.kind === 'text').sort((a, b) => a.start - b.start);
+    expect(lines.map((c) => [c.start, c.duration, c.text])).toEqual([[1, 2, 'ආයුබෝවන්'], [4, 1.5, 'Hi']]);
   });
 });

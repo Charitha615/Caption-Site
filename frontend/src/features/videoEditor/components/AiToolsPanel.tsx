@@ -493,77 +493,171 @@ function Highlights() {
 
 const sizeText = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`);
 
-/** Paste a TikTok (or direct media) link: the server downloads it and it lands in Media. */
+/** At most this many links per batch (the server allows 60 imports an hour). */
+const MAX_LINKS = 20;
+
+/** Every distinct http(s) link in the text (one per line, or separated by spaces), plus how many words were not links. */
+function parseLinks(text: string): { urls: string[]; invalid: number } {
+  const urls: string[] = [];
+  let invalid = 0;
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    try {
+      const u = new URL(word);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('not web');
+      if (!urls.includes(u.href)) urls.push(u.href);
+    } catch {
+      invalid++;
+    }
+  }
+  return { urls, invalid };
+}
+
+const isTikTokLink = (url: string) => {
+  try {
+    return /(^|\.)tiktok\.com$/i.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+};
+
+type LinkJob = {
+  url: string;
+  status: 'waiting' | 'downloading' | 'done' | 'failed' | 'cancelled';
+  loaded: number;
+  total: number | null;
+  name?: string;
+  error?: string;
+};
+
+const JOB_LABEL: Record<LinkJob['status'], string> = {
+  waiting: 'Waiting',
+  downloading: 'Downloading',
+  done: 'In media',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+};
+
+/** Paste one or many TikTok (or direct media) links: the server downloads each in turn and they land in Media. */
 function ImportFromLink() {
-  const [url, setUrl] = useState('');
+  const [text, setText] = useState('');
   const [allowed, setAllowed] = useState(false);
-  const [progress, setProgress] = useState<{ loaded: number; total: number | null } | null>(null);
+  const [jobs, setJobs] = useState<LinkJob[]>([]);
+  const [running, setRunning] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const addToast = useToastStore((s) => s.addToast);
   const { importFiles } = useImportFiles();
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  const isTikTok = /(^|\.)tiktok\.com/i.test((() => {
-    try {
-      return new URL(url.trim()).hostname;
-    } catch {
-      return '';
-    }
-  })());
+  const { urls, invalid } = parseLinks(text);
+  const tooMany = urls.length > MAX_LINKS;
+  const allTikTok = urls.length > 0 && urls.every(isTikTokLink);
 
-  const start = async () => {
+  const patch = (i: number, p: Partial<LinkJob>) => setJobs((all) => all.map((j, k) => (k === i ? { ...j, ...p } : j)));
+
+  const download = async (list: string[]) => {
     const controller = new AbortController();
     abortRef.current = controller;
-    setProgress({ loaded: 0, total: null });
-    try {
-      const file = await aiService.importLink(url.trim(), (loaded, total) => setProgress({ loaded, total }), controller.signal);
-      const [id] = await importFiles([file]);
-      if (id) {
-        addToast({ type: 'success', message: `“${file.name}” is in your media.` });
-        setUrl('');
+    setRunning(true);
+    setJobs(list.map((url) => ({ url, status: 'waiting', loaded: 0, total: null })));
+    let done = 0;
+    let failed = 0;
+    for (let i = 0; i < list.length; i++) {
+      if (controller.signal.aborted) {
+        setJobs((all) => all.map((j) => (j.status === 'waiting' ? { ...j, status: 'cancelled' } : j)));
+        break;
       }
-    } catch (err) {
-      if (!controller.signal.aborted) addToast({ type: 'error', message: await aiErrorMessage(err) });
-    } finally {
-      abortRef.current = null;
-      setProgress(null);
+      patch(i, { status: 'downloading' });
+      try {
+        const file = await aiService.importLink(list[i], (loaded, total) => patch(i, { loaded, total }), controller.signal);
+        const [id] = await importFiles([file]);
+        if (!id) throw new Error('This file type cannot be added to the editor.');
+        patch(i, { status: 'done', name: file.name });
+        done++;
+      } catch (err) {
+        if (controller.signal.aborted) {
+          patch(i, { status: 'cancelled' });
+        } else {
+          patch(i, { status: 'failed', error: await aiErrorMessage(err) });
+          failed++;
+        }
+      }
+    }
+    abortRef.current = null;
+    setRunning(false);
+    if (done > 0) {
+      setText('');
+      addToast({ type: failed ? 'warning' : 'success', message: `${done} of ${list.length} ${list.length === 1 ? 'video is' : 'videos are'} in your media.${failed ? ` ${failed} failed.` : ''}` });
+    } else if (failed > 0) {
+      addToast({ type: 'error', message: list.length === 1 ? 'The download failed. See the reason below.' : 'None of the links could be downloaded. See the reasons below.' });
     }
   };
 
-  const busy = progress !== null;
+  const failedUrls = jobs.filter((j) => j.status === 'failed' || j.status === 'cancelled').map((j) => j.url);
+  const canStart = urls.length > 0 && !tooMany && allowed && !running;
+
   return (
     <div className="ve-recorder">
       <label className="ve-field">
-        <span>Video link</span>
-        <input
-          className="ve-input"
-          type="url"
-          inputMode="url"
-          value={url}
-          disabled={busy}
-          placeholder="https://www.tiktok.com/@name/video/…"
-          onChange={(e) => setUrl(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && allowed && url.trim() && !busy && void start()}
+        <span>Video links <small>(one per line, up to {MAX_LINKS})</small></span>
+        <textarea
+          className="ve-script"
+          rows={urls.length > 1 ? Math.min(8, urls.length + 1) : 3}
+          value={text}
+          disabled={running}
+          spellCheck={false}
+          placeholder={'https://www.tiktok.com/@name/video/…\nhttps://www.tiktok.com/@name/video/…'}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canStart && void download(urls)}
         />
       </label>
+      {text.trim() && !running && (
+        <p className={`ve-panel-hint${tooMany || invalid ? ' is-warning' : ''}`}>
+          {urls.length} {urls.length === 1 ? 'link' : 'links'}
+          {invalid > 0 && `, ${invalid} ${invalid === 1 ? 'is' : 'are'} not a link and will be skipped`}
+          {tooMany && `. Up to ${MAX_LINKS} at a time: remove ${urls.length - MAX_LINKS}`}
+          .
+        </p>
+      )}
       <label className="ve-field is-inline">
-        <input type="checkbox" checked={allowed} disabled={busy} onChange={(e) => setAllowed(e.target.checked)} />
-        <span>I own this video or have permission to use it</span>
+        <input type="checkbox" checked={allowed} disabled={running} onChange={(e) => setAllowed(e.target.checked)} />
+        <span>I own {urls.length > 1 ? 'these videos' : 'this video'} or have permission to use {urls.length > 1 ? 'them' : 'it'}</span>
       </label>
-      {busy ? (
-        <>
-          <div className="ve-progress" role="progressbar" aria-label="Download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.total ? Math.round((progress.loaded / progress.total) * 100) : undefined}>
-            <span style={{ width: progress.total ? `${(progress.loaded / progress.total) * 100}%` : '6%' }} />
-          </div>
-          <p className="ve-panel-hint" aria-live="polite">{progress.loaded > 0 ? `Downloading… ${sizeText(progress.loaded)}${progress.total ? ` of ${sizeText(progress.total)}` : ''}` : 'Getting the video…'}</p>
-          <button type="button" className="ve-secondary-btn" onClick={() => abortRef.current?.abort()}><X size={14} aria-hidden="true" /> Cancel</button>
-        </>
+      {running ? (
+        <button type="button" className="ve-secondary-btn" onClick={() => abortRef.current?.abort()}><X size={14} aria-hidden="true" /> Cancel {jobs.length > 1 ? 'all' : ''}</button>
       ) : (
-        <button type="button" className="ve-export" disabled={!url.trim() || !allowed} onClick={() => void start()}>
-          <Link2 size={16} aria-hidden="true" /> {isTikTok ? 'Download TikTok (no watermark)' : 'Download and import'}
+        <button type="button" className="ve-export" disabled={!canStart} onClick={() => void download(urls)}>
+          <Link2 size={16} aria-hidden="true" /> {urls.length > 1
+            ? `Download ${Math.min(urls.length, MAX_LINKS)} ${allTikTok ? 'TikToks' : 'links'}`
+            : allTikTok ? 'Download TikTok (no watermark)' : 'Download and import'}
         </button>
       )}
-      <p className="ve-panel-hint">TikTok videos come without the TikTok watermark. Direct links to video, audio or image files work too. The file goes into Media.</p>
+      {jobs.length > 0 && (
+        <ul className="ve-link-jobs" aria-live="polite">
+          {jobs.map((j, i) => (
+            <li key={`${i}-${j.url}`} className={`is-${j.status}`}>
+              <div className="ve-link-job-head">
+                <span className="ve-link-job-url" title={j.url}>{j.name ?? j.url.replace(/^https?:\/\/(www\.)?/, '')}</span>
+                <span className="ve-link-job-status">
+                  {j.status === 'downloading' && j.loaded > 0 ? sizeText(j.loaded) + (j.total ? ` / ${sizeText(j.total)}` : '') : JOB_LABEL[j.status]}
+                </span>
+              </div>
+              {j.status === 'downloading' && (
+                <div className="ve-progress" role="progressbar" aria-label={`Download ${i + 1}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={j.total ? Math.round((j.loaded / j.total) * 100) : undefined}>
+                  <span style={{ width: j.total ? `${(j.loaded / j.total) * 100}%` : '6%' }} />
+                </div>
+              )}
+              {j.error && <p className="ve-panel-hint is-warning">{j.error}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!running && failedUrls.length > 0 && (
+        <div className="ve-field-row">
+          <button type="button" className="ve-secondary-btn" disabled={!allowed} onClick={() => void download(failedUrls)}>Try the {failedUrls.length} again</button>
+          <button type="button" className="ve-secondary-btn" onClick={() => setJobs([])}>Clear list</button>
+        </div>
+      )}
+      <p className="ve-panel-hint">TikTok videos come without the TikTok watermark. Direct links to video, audio or image files work too. Links download one after another and go into Media.</p>
     </div>
   );
 }

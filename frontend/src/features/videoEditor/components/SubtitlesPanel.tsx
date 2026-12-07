@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Captions, Download, Languages, Loader2, RotateCcw, Sparkles, Wand2, X } from 'lucide-react';
+import { ArrowRight, Captions, Copy, Download, FileText, Languages, Loader2, RotateCcw, Sparkles, Trash2, Upload, Wand2, X } from 'lucide-react';
 import { useToastStore } from '../../../stores/toastStore';
 import { aiErrorMessage, aiService, type SpeechLanguage, type TextLanguage } from '../ai/aiService';
 import { generateSubtitles, toSrt, type MissingRange, type SubtitleProgress } from '../ai/subtitles';
-import { clipEnd, fontCss, formatTime, type TextStyle } from '../model';
+import { clipEnd, fontCss, formatTime, type Clip, type TextStyle } from '../model';
 import { downloadBlob, fileBase } from '../sources';
 import { usePlan } from '../../../hooks/usePlan';
 import { SUBTITLE_STYLE, useVideoEditorStore, type SubtitleLine } from '../store';
 import { loadSubjectSegmenter } from '../../../utils/subjectMask';
 import { OPEN_CAPTION_STUDIO } from './CaptionStudioDialog';
+import { parseSubtitles } from '../../editor/utils/importCaptions';
 
 const SPEECH_LANGUAGES: { value: SpeechLanguage; label: string }[] = [
   { value: 'si', label: 'Sinhala (සිංහල)' },
@@ -250,12 +251,177 @@ function SinglishConverter() {
   );
 }
 
+/** About 2.5 words a second, at least 1.5 s on screen. */
+const readingTime = (text: string) => Math.max(1.5, text.split(/\s+/).length / 2.5);
+
+/**
+ * Paste or upload subtitles. An .srt/.vtt keeps its own timings; plain text gets one line per
+ * row. When there are as many lines as the track has, only the text changes (like pasting back
+ * "Copy all" after correcting it elsewhere).
+ */
+function SubtitleImport({ trackId, lines, style, onClose }: { trackId?: string; lines: Clip[]; style?: Partial<TextStyle>; onClose: () => void }) {
+  const [raw, setRaw] = useState('');
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [textOnly, setTextOnly] = useState(true);
+  const [target, setTarget] = useState<'replace' | 'new'>(trackId ? 'replace' : 'new');
+  const fileRef = useRef<HTMLInputElement>(null);
+  const addToast = useToastStore((s) => s.addToast);
+
+  const cues = raw.trim() ? parseSubtitles(raw.trim()) : null;
+  const texts = cues ? cues.map((c) => c.text) : raw.split('\n').map((l) => l.trim()).filter(Boolean);
+  const canUpdateText = lines.length > 0 && texts.length === lines.length;
+  const updating = canUpdateText && textOnly;
+
+  const readFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    void file.text().then((t) => {
+      setRaw(t);
+      setFileName(file.name);
+    });
+  };
+
+  const apply = () => {
+    const store = useVideoEditorStore.getState();
+    store.setPlaying(false);
+    if (updating) {
+      store.setSubtitles(
+        lines.map((c, i) => ({
+          start: c.start,
+          end: clipEnd(c),
+          text: texts[i],
+          // Word timings only still fit when the line is unchanged.
+          words: texts[i].trim() === c.text?.trim() ? c.words?.map((w) => ({ word: w.text, start: c.start + w.t, end: c.start + w.e })) : undefined,
+        })),
+        { replaceTrackId: trackId, style },
+      );
+      addToast({ type: 'success', message: `Updated the text of ${lines.length} lines. Timings stay as they were.` });
+    } else {
+      let at = store.playhead;
+      const placed = cues
+        ? cues.map((c) => ({ start: c.start, end: c.end, text: c.text }))
+        : texts.map((text) => {
+          const line = { start: at, end: at + readingTime(text), text };
+          at = line.end;
+          return line;
+        });
+      store.setSubtitles(placed, target === 'replace' && trackId ? { replaceTrackId: trackId, style } : { name: fileName ? fileName.replace(/\.[^.]+$/, '') : undefined, style });
+      addToast({ type: 'success', message: `Imported ${placed.length} subtitle lines.` });
+    }
+    onClose();
+  };
+
+  return (
+    <div className="ve-recorder">
+      <div className="ve-sub-import-head">
+        <strong>Import subtitles</strong>
+        <button type="button" className="ve-icon-btn" onClick={onClose} aria-label="Close import"><X size={14} aria-hidden="true" /></button>
+      </div>
+      <textarea
+        className="ve-script"
+        rows={6}
+        lang="si"
+        value={raw}
+        aria-label="Subtitles to import"
+        placeholder={'Paste an SRT / VTT, or plain text with one line per subtitle.\nTip: “Copy all”, correct the lines anywhere, then paste them back here.'}
+        onChange={(e) => {
+          setRaw(e.target.value);
+          setFileName(null);
+        }}
+      />
+      <div className="ve-sub-import-meta">
+        <button type="button" className="ve-secondary-btn" onClick={() => fileRef.current?.click()}>
+          <Upload size={14} aria-hidden="true" /> Upload .srt / .vtt / .txt
+        </button>
+        <input ref={fileRef} type="file" accept=".srt,.vtt,.txt,text/plain,text/vtt" hidden onChange={readFile} />
+        {fileName && <span><FileText size={12} aria-hidden="true" /> {fileName}</span>}
+      </div>
+      {texts.length > 0 && (
+        <p className="ve-panel-hint">
+          {texts.length} {texts.length === 1 ? 'line' : 'lines'}{cues ? ' with timings from the file' : ', timed one after another from the playhead'}.
+        </p>
+      )}
+      {canUpdateText && (
+        <label className="ve-field is-inline">
+          <input type="checkbox" checked={textOnly} onChange={(e) => setTextOnly(e.target.checked)} />
+          <span><b>Update text only</b>: same number of lines ({lines.length}), so timings and styles stay.</span>
+        </label>
+      )}
+      {!updating && trackId && texts.length > 0 && (
+        <div className="ve-chips" role="group" aria-label="Where to put them">
+          <button type="button" className={target === 'replace' ? 'is-on' : ''} aria-pressed={target === 'replace'} onClick={() => setTarget('replace')}>Replace these subtitles</button>
+          <button type="button" className={target === 'new' ? 'is-on' : ''} aria-pressed={target === 'new'} onClick={() => setTarget('new')}>New subtitles track</button>
+        </div>
+      )}
+      <button type="button" className="ve-export" disabled={texts.length === 0} onClick={apply}>
+        <Upload size={16} aria-hidden="true" /> {updating ? 'Update text' : 'Import'}
+      </button>
+    </div>
+  );
+}
+
+/** The subtitle lines: number, timing, the full text to edit, and delete. Follows the playing line. */
+function SubtitleLines({ trackId, lines }: { trackId: string; lines: Clip[] }) {
+  const { setPlayhead, updateClip, select, deleteSelected } = useVideoEditorStore.getState();
+  const selectedId = useVideoEditorStore((s) => s.selectedId);
+  const playing = useVideoEditorStore((s) => s.playing);
+  const playingId = useVideoEditorStore((s) => s.clips.find((c) => c.trackId === trackId && s.playhead >= c.start && s.playhead < clipEnd(c))?.id ?? null);
+  const listRef = useRef<HTMLOListElement>(null);
+
+  // While playing, keep the spoken line in view (scrolling only the list, not the panel).
+  useEffect(() => {
+    const list = listRef.current;
+    const row = playing && playingId ? list?.querySelector<HTMLElement>(`[data-id="${playingId}"]`) : null;
+    if (!list || !row) return;
+    if (row.offsetTop < list.scrollTop || row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = row.offsetTop - list.clientHeight / 3;
+    }
+  }, [playing, playingId]);
+
+  if (lines.length === 0) return <p className="ve-panel-hint">No lines on this track.</p>;
+  return (
+    <ol className="ve-sub-list" ref={listRef}>
+      {lines.map((c, i) => (
+        <li key={c.id} data-id={c.id} className={`${c.id === playingId ? 'is-playing' : ''} ${c.id === selectedId ? 'is-selected' : ''}`}>
+          <div className="ve-sub-row-head">
+            <span className="ve-sub-idx">{i + 1}</span>
+            <button type="button" className="ve-sub-time" onClick={() => { setPlayhead(c.start); select(c.id); }} title="Go to this line">
+              {formatTime(c.start)} → {formatTime(clipEnd(c))}
+            </button>
+            <button
+              type="button"
+              className="ve-icon-btn ve-sub-delete"
+              aria-label={`Delete line ${i + 1}`}
+              title="Delete line"
+              onClick={() => { select(c.id); deleteSelected(); }}
+            >
+              <Trash2 size={13} aria-hidden="true" />
+            </button>
+          </div>
+          <textarea
+            key={`${c.id}-${c.text}`}
+            defaultValue={c.text}
+            rows={2}
+            dir="auto"
+            lang="si"
+            aria-label={`Subtitle ${i + 1} at ${formatTime(c.start)}`}
+            onFocus={() => select(c.id)}
+            onBlur={(e) => e.target.value !== c.text && updateClip(c.id, { text: e.target.value })}
+          />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function SubtitlesPanel() {
   const tracks = useVideoEditorStore((s) => s.tracks);
   const clips = useVideoEditorStore((s) => s.clips);
   const name = useVideoEditorStore((s) => s.name);
-  const { setPlayhead, updateClip, styleSubtitles, setSubtitles, toggleTrack, select } = useVideoEditorStore.getState();
+  const { styleSubtitles, setSubtitles, toggleTrack } = useVideoEditorStore.getState();
   const { busy, run } = useTask();
+  const [importing, setImporting] = useState(false);
   const [to, setTo] = useState<TextLanguage>('en');
   const addToast = useToastStore((s) => s.addToast);
 
@@ -289,6 +455,15 @@ export function SubtitlesPanel() {
     addToast({ type: 'success', message: `Translated to ${label} on a new subtitles track.` });
   });
 
+  const copyAll = async () => {
+    try {
+      await navigator.clipboard.writeText(toSrt(lines));
+      addToast({ type: 'success', message: `Copied ${lines.length} lines (SRT). Correct them anywhere, then paste back with Import → “Update text only”.` });
+    } catch {
+      addToast({ type: 'error', message: 'Could not copy to the clipboard. Check the browser permission and try again.' });
+    }
+  };
+
   const singlish = () => run('singlish', async () => {
     const texts = await aiService.singlishToSinhala(lines.map((c) => c.text ?? ''));
     setSubtitles(lines.map((c, i) => ({ start: c.start, end: clipEnd(c), text: texts[i] ?? c.text ?? '' })), { replaceTrackId: active!.id, style: first });
@@ -298,6 +473,13 @@ export function SubtitlesPanel() {
     <div className="ve-panel">
       <h2 className="ve-panel-title">Auto subtitles</h2>
       <AutoSubtitles replaceTrackId={active?.id} />
+      {importing ? (
+        <SubtitleImport trackId={active?.id} lines={lines} style={first} onClose={() => setImporting(false)} />
+      ) : !active && (
+        <button type="button" className="ve-secondary-btn" onClick={() => setImporting(true)}>
+          <Upload size={14} aria-hidden="true" /> Import subtitles (.srt / .vtt / text)
+        </button>
+      )}
 
       {active && (
         <>
@@ -350,21 +532,16 @@ export function SubtitlesPanel() {
             </label>
           )}
 
-          <h2 className="ve-panel-title">Lines ({lines.length})</h2>
-          <ol className="ve-sub-list">
-            {lines.map((c) => (
-              <li key={c.id}>
-                <button type="button" className="ve-sub-time" onClick={() => { setPlayhead(c.start); select(c.id); }} title="Go to this line">{formatTime(c.start)}</button>
-                <textarea
-                  key={`${c.id}-${c.text}`}
-                  defaultValue={c.text}
-                  rows={1}
-                  aria-label={`Subtitle at ${formatTime(c.start)}`}
-                  onBlur={(e) => e.target.value !== c.text && updateClip(c.id, { text: e.target.value })}
-                />
-              </li>
-            ))}
-          </ol>
+          <div className="ve-sub-list-head">
+            <h2 className="ve-panel-title">Lines ({lines.length})</h2>
+            <button type="button" className="ve-secondary-btn is-sm" onClick={() => setImporting(true)} disabled={importing} title="Import from an SRT / VTT file or pasted text">
+              <Upload size={13} aria-hidden="true" /> Import
+            </button>
+            <button type="button" className="ve-secondary-btn is-sm" onClick={() => void copyAll()} disabled={lines.length === 0} title="Copy all lines with timings (SRT). Correct them anywhere, then paste back with Import.">
+              <Copy size={13} aria-hidden="true" /> Copy all
+            </button>
+          </div>
+          <SubtitleLines trackId={active.id} lines={lines} />
 
           <h2 className="ve-panel-title">Language</h2>
           <div className="ve-field-row">
