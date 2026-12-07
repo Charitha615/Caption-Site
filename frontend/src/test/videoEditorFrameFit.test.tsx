@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { useVideoEditorStore } from '../features/videoEditor/store';
@@ -75,5 +75,29 @@ describe('Crop to the frame from the preview', () => {
     expect(fits()).toEqual([['m-wide', 'cover'], ['m-wide', 'cover'], ['m-tall', 'contain']]);
     store().undo();
     expect(fits().every(([, f]) => f === 'contain')).toBe(true);
+  });
+});
+
+describe('Clicking outside the selected element', () => {
+  beforeEach(() => store().reset());
+
+  it('clears the selection around the frame, but not in the clip panels', async () => {
+    const { container } = render(<MemoryRouter><VideoEditorPage /></MemoryRouter>);
+    store().addTextClip('Hello');
+    const id = store().clips[0]!.id;
+
+    store().select(id);
+    fireEvent.pointerDown(container.querySelector('.ve-preview-box')!, { button: 0 });
+    expect(store().selectedId).toBeNull();
+
+    store().select(id);
+    fireEvent.pointerDown(container.querySelector('.ve-center')!, { button: 0 });
+    expect(store().selectedId).toBeNull();
+
+    // Pressing in the clip's own panel or the buttons bar keeps it.
+    store().select(id);
+    fireEvent.pointerDown(await screen.findByRole('button', { name: 'Close clip properties' }));
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Delete selected clip' }));
+    expect(store().selectedId).toBe(id);
   });
 });

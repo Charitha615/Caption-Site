@@ -518,7 +518,12 @@ function Editor() {
           {tab === 'effects' && <EffectsPanel />}
           {tab === 'filters' && <FiltersPanel />}
         </section>
-        <main ref={fullscreen.ref} className={`ve-center ${fullscreen.active ? 'is-fullscreen' : ''} ${fullscreen.filled ? 'is-window-filled' : ''}`}>
+        <main
+          ref={fullscreen.ref}
+          className={`ve-center ${fullscreen.active ? 'is-fullscreen' : ''} ${fullscreen.filled ? 'is-window-filled' : ''}`}
+          // The margin around the preview counts as outside too.
+          onPointerDown={(e) => e.target === e.currentTarget && e.button === 0 && useVideoEditorStore.getState().select(null)}
+        >
           <Preview />
           {fullscreen.active && (
             <div className="ve-fs-bar">

@@ -542,7 +542,12 @@ export function Preview() {
   );
 
   return (
-    <div ref={boxRef} className="ve-preview-box">
+    <div
+      ref={boxRef}
+      className="ve-preview-box"
+      // A press on the empty space around the frame clears the selection, like one on the frame's empty parts.
+      onPointerDown={(e) => e.target === e.currentTarget && e.button === 0 && useVideoEditorStore.getState().select(null)}
+    >
       <canvas
         ref={canvasRef}
         className="ve-stage"
