@@ -21,6 +21,45 @@ export interface Scene {
   clips: Clip[];
 }
 
+/**
+ * Where a clip was drawn, in canvas pixels: a rectangle (`left` … `bottom`, around the centre,
+ * before `scale`) that is scaled, turned by `rotation` (radians) and centred on `cx`, `cy`.
+ * The preview uses it to pick and drag elements; the export never asks for it.
+ */
+export interface StageBox {
+  clipId: string;
+  cx: number;
+  cy: number;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  scale: number;
+  rotation: number;
+}
+
+/** Boxes of the frame being drawn, bottom first (set only while `drawFrame` runs with a list). */
+let collecting: StageBox[] | null = null;
+const record = (box: StageBox) => collecting?.push(box);
+
+/** Is canvas point (x, y) inside the box? */
+export function boxContains(b: StageBox, x: number, y: number): boolean {
+  const cos = Math.cos(-b.rotation);
+  const sin = Math.sin(-b.rotation);
+  const dx = x - b.cx;
+  const dy = y - b.cy;
+  const s = b.scale || 1;
+  const lx = (dx * cos - dy * sin) / s;
+  const ly = (dx * sin + dy * cos) / s;
+  return lx >= b.left && lx <= b.right && ly >= b.top && ly <= b.bottom;
+}
+
+/** The top-most element at canvas point (x, y). */
+export function hitTest(boxes: StageBox[], x: number, y: number): StageBox | undefined {
+  for (let i = boxes.length - 1; i >= 0; i--) if (boxContains(boxes[i]!, x, y)) return boxes[i];
+  return undefined;
+}
+
 /** Gives the decoded picture for a clip: a <video> (already at the right time) or a loaded <img>. */
 export type SourceLookup = (clip: Clip) => HTMLVideoElement | HTMLImageElement | undefined;
 
@@ -166,6 +205,7 @@ function drawPicture(
   const zoom = stab ? STABILIZE_ZOOM : 1;
   const dw = sw * fitScale * tf.scale * zoom;
   const dh = sh * fitScale * tf.scale * zoom;
+  record({ clipId: clip.id, cx: w / 2 + (tf.x * w) / 2, cy: h / 2 + (tf.y * h) / 2, left: -dw / 2, top: -dh / 2, right: dw / 2, bottom: dh / 2, scale: 1, rotation: (tf.rotation * Math.PI) / 180 });
   ctx.translate(w / 2 + (tf.x * w) / 2, h / 2 + (tf.y * h) / 2);
   if (tf.rotation) ctx.rotate((tf.rotation * Math.PI) / 180);
   if (stab) {
@@ -211,6 +251,7 @@ function drawShape(ctx: CanvasRenderingContext2D, clip: Clip, shape: ShapeStyle,
   if (scale <= 0 || reveal <= 0) return;
   const sw = shape.width * px;
   const sh = shape.height * px;
+  record({ clipId: clip.id, cx: w / 2 + (tf.x * w) / 2, cy: h / 2 + (tf.y * h) / 2, left: -sw / 2, top: -sh / 2, right: sw / 2, bottom: sh / 2, scale: tf.scale, rotation: (tf.rotation * Math.PI) / 180 });
   ctx.translate(w / 2 + (tf.x * w) / 2, h / 2 + (tf.y * h) / 2);
   if (tf.rotation || spin) ctx.rotate((tf.rotation * Math.PI) / 180 + spin);
   const s = tf.scale * scale;
@@ -337,6 +378,14 @@ function drawText(ctx: CanvasRenderingContext2D, clip: Clip, tf: Transform, t: n
   const lineHeight = size * 1.25;
   const cx = anchor * w + (tf.x * w) / 2;
   const cy = style.y * h + shiftY + (tf.y * h) / 2;
+  if (collecting) {
+    // The settled place (without the entrance animation), padded like a background box.
+    const tw = Math.max(...fullLines.map((l) => ctx.measureText(l).width), size * 0.5);
+    const padX = size * 0.35;
+    const half = (fullLines.length * lineHeight) / 2 + size * 0.1;
+    const left = align === 'left' ? 0 : align === 'right' ? -tw : -tw / 2;
+    record({ clipId: clip.id, cx, cy: cy - shiftY, left: left - padX, top: -half, right: left + tw + padX, bottom: half, scale: tf.scale, rotation: (tf.rotation * Math.PI) / 180 });
+  }
   ctx.translate(cx, cy);
   if (tf.rotation) ctx.rotate((tf.rotation * Math.PI) / 180);
   const s = scale * tf.scale;
@@ -390,7 +439,16 @@ function drawText(ctx: CanvasRenderingContext2D, clip: Clip, tf: Transform, t: n
   });
 }
 
-export function drawFrame(ctx: CanvasRenderingContext2D, w: number, h: number, t: number, scene: Scene, source: SourceLookup) {
+export function drawFrame(ctx: CanvasRenderingContext2D, w: number, h: number, t: number, scene: Scene, source: SourceLookup, boxes?: StageBox[]) {
+  collecting = boxes ?? null;
+  try {
+    paintScene(ctx, w, h, t, scene, source);
+  } finally {
+    collecting = null;
+  }
+}
+
+function paintScene(ctx: CanvasRenderingContext2D, w: number, h: number, t: number, scene: Scene, source: SourceLookup) {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
@@ -429,6 +487,7 @@ function drawClip(
   ctx.globalAlpha *= alpha;
   const extraFilter = [joinFilter, applyTransitions(ctx, clip, t, w, h, px)].filter(Boolean).join(' ');
   if (clip.kind === 'color' && clip.fill) {
+    record({ clipId: clip.id, cx: w / 2, cy: h / 2, left: -w / 2, top: -h / 2, right: w / 2, bottom: h / 2, scale: 1, rotation: 0 });
     if (extraFilter) ctx.filter = extraFilter;
     paintFill(ctx, clip.fill, w, h);
   } else if (clip.kind === 'shape' && clip.shape) {

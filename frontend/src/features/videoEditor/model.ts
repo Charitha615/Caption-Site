@@ -559,3 +559,43 @@ export function formatTime(seconds: number, withFraction = true): string {
 
 let counter = 0;
 export const uid = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(counter++).toString(36)}`;
+
+/** Width ÷ height of a picture clip as drawn (after its crop and a quarter turn), or null when unknown. */
+export function clipPictureRatio(clip: Clip, media: MediaItem | undefined): number | null {
+  if ((clip.kind !== 'video' && clip.kind !== 'image') || !media?.width || !media?.height) return null;
+  const { crop, rotation } = clip.transform;
+  const w = media.width * Math.max(0.01, 1 - crop.left - crop.right);
+  const h = media.height * Math.max(0.01, 1 - crop.top - crop.bottom);
+  const sideways = Math.abs(Math.round(rotation / 90)) % 2 === 1 && Math.abs(rotation % 90) < 1e-6;
+  return sideways ? h / w : w / h;
+}
+
+/** Shapes closer than this (3 %) count as the same: no bars worth cropping away. */
+export const RATIO_TOLERANCE = 0.03;
+
+/**
+ * A full-size picture clip whose shape differs from the frame, so "Fit" leaves black bars.
+ * Clips made deliberately small (picture-in-picture) are left alone.
+ */
+export function mismatchesFrame(clip: Clip, media: MediaItem | undefined, frameRatio: number): boolean {
+  const ratio = clipPictureRatio(clip, media);
+  return ratio !== null && clip.transform.scale >= 0.9 && Math.abs(ratio / frameRatio - 1) > RATIO_TOLERANCE;
+}
+
+/**
+ * The centre offset (`x` or `y`, see Transform) that lines a filled ("cover") picture up with
+ * one edge of the frame: 'start' = left / top, 'end' = right / bottom.
+ */
+export function coverAnchor(ratio: number, frameRatio: number, where: 'start' | 'centre' | 'end'): { axis: 'x' | 'y'; value: number } {
+  const axis = ratio > frameRatio ? 'x' : 'y';
+  // How much bigger than the frame the picture is along the cropped side, minus the frame itself.
+  const spare = (axis === 'x' ? ratio / frameRatio : frameRatio / ratio) - 1;
+  return { axis, value: where === 'centre' ? 0 : where === 'start' ? spare : -spare };
+}
+
+/** "16:9" for common shapes, otherwise "landscape" / "portrait" / "square". */
+export function ratioLabel(ratio: number): string {
+  const known: [number, string][] = [[16 / 9, '16:9'], [9 / 16, '9:16'], [1, '1:1'], [4 / 5, '4:5'], [4 / 3, '4:3'], [3 / 4, '3:4'], [21 / 9, '21:9']];
+  const hit = known.find(([r]) => Math.abs(ratio / r - 1) < RATIO_TOLERANCE);
+  return hit ? hit[1] : ratio > 1 ? 'landscape' : ratio < 1 ? 'portrait' : 'square';
+}

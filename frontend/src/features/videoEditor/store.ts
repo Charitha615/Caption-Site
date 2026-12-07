@@ -128,6 +128,8 @@ export interface VideoEditorState extends Snapshot {
   updateClip: (id: string, patch: ClipPatch) => void;
   /** Applies the same change to every clip of the given kinds (e.g. a filter to all pictures). */
   updateAll: (kinds: Clip['kind'][], patch: ClipPatch) => void;
+  /** Applies one patch to these clips as a single undo step. */
+  updateClips: (ids: string[], patch: ClipPatch) => void;
   splitAtPlayhead: () => void;
   /** Sets `prop` at the playhead as a keyframe (the playhead is clamped into the clip). */
   setKeyframe: (id: string, prop: AnimProp, value: number) => void;
@@ -491,6 +493,15 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
       lastEdit = { id, at: now };
       const media = get().media;
       mapClip(id, (c) => applyPatch(c, patch, media));
+    },
+
+    updateClips: (ids, patch) => {
+      if (ids.length === 0) return;
+      record();
+      lastEdit = { id: '', at: 0 };
+      const media = get().media;
+      const wanted = new Set(ids);
+      set((s) => ({ clips: s.clips.map((c) => (wanted.has(c.id) ? applyPatch(c, patch, media) : c)) }));
     },
 
     updateAll: (kinds, patch) => {

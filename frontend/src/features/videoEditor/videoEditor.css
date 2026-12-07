@@ -123,7 +123,28 @@
 /* Preview */
 .ve-preview-box { position: relative; flex: 1; min-width: 0; min-height: 0; display: grid; place-items: center; }
 .ve-stage { grid-area: 1 / 1; display: block; background: #000; border-radius: 6px; box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.8); }
+/* Elements are picked and dragged on the preview (touch included). */
+.ve-stage { touch-action: none; user-select: none; -webkit-user-select: none; }
 /* Decoders for the preview: kept in the page (some browsers stop decoding detached videos) but out of sight. */
+/* Selected picture has another shape than the frame: crop-to-fill bar over the preview. */
+.ve-fit-bar {
+  position: absolute; top: 10px; left: 50%; z-index: 3; transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; max-width: calc(100% - 20px);
+  padding: 5px 6px 5px 12px; border: 1px solid var(--ve-line); border-radius: 999px;
+  background: rgba(15, 12, 28, 0.88); backdrop-filter: blur(6px); color: #e5e7eb; font-size: 0.76rem;
+  box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.7);
+}
+.ve-fit-bar button {
+  display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 1px solid var(--ve-line); border-radius: 999px;
+  background: none; color: inherit; font: inherit; white-space: nowrap; cursor: pointer;
+}
+.ve-fit-bar button:hover { background: var(--ve-hover); }
+.ve-fit-bar button.is-primary { border-color: var(--ve-accent); background: var(--ve-accent); color: #fff; }
+.ve-fit-bar button.is-primary:hover { filter: brightness(1.1); }
+.ve-fit-anchors { display: inline-flex; align-items: center; gap: 4px; }
+.ve-fit-anchors > span { color: #9ca3af; margin-right: 2px; }
+.ve-fit-anchors button.is-on { border-color: var(--ve-accent); background: var(--ve-accent-soft); color: #fff; }
+@media (max-width: 640px) { .ve-fit-bar > span:first-child:not(.ve-fit-anchors) { display: none; } }
 .ve-sources { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
 .ve-sources video { width: 1px; height: 1px; }
 .ve-stage-empty { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 16px; color: var(--ve-muted); text-align: center; }
