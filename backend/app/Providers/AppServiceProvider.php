@@ -19,6 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
@@ -53,6 +54,11 @@ class AppServiceProvider extends ServiceProvider
         }
 
         $this->configureRateLimiting();
+
+        // Google may block a server's IPv6 address while its IPv4 one works; cURL races both.
+        if (config('services.http_force_ipv4')) {
+            Http::globalOptions(['force_ip_resolve' => 'v4']);
+        }
 
         // Counts every Gemini call per key (as Google does) and learns which own keys are free tier.
         Event::listen(ResponseReceived::class, [GeminiQuota::class, 'onResponse']);

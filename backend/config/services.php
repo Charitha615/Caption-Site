@@ -33,6 +33,10 @@ return [
         'client_id' => env('GOOGLE_CLIENT_ID'),
     ],
 
+    // Send every outgoing HTTP call (Google AI, Google sign-in, CallMeBot …) over IPv4 only.
+    // For servers whose IPv6 address Google refuses with its "403 Forbidden" page.
+    'http_force_ipv4' => (bool) env('HTTP_FORCE_IPV4', false),
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
