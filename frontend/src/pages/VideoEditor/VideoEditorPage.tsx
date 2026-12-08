@@ -25,6 +25,8 @@ import { Inspector } from '../../features/videoEditor/components/Inspector';
 import { AudioPanel } from '../../features/videoEditor/components/AudioPanel';
 import { SubtitlesPanel } from '../../features/videoEditor/components/SubtitlesPanel';
 import { AiToolsPanel } from '../../features/videoEditor/components/AiToolsPanel';
+import { KeepAlive } from '../../features/videoEditor/components/KeepAlive';
+import { clearTaskValues, hasRunningTasks, useEditorTasks } from '../../features/videoEditor/tasks';
 import { ExportDialog } from '../../features/videoEditor/components/ExportDialog';
 import { PhoneNotice } from '../../features/videoEditor/components/PhoneNotice';
 import { drawFrame, frameSize } from '../../features/videoEditor/render';
@@ -151,50 +153,93 @@ function useShortcuts() {
 let editorVisit = 0;
 
 /**
+ * The open video and its autosave. Leaving the page normally closes it (saved, then cleared). While
+ * editor jobs run (downloads, subtitles, voice-overs…) it stays open, so they finish into the video
+ * and are saved; coming back to the editor carries on with it instead of loading from disk.
+ */
+interface EditorSession {
+  visit: number;
+  autosave: Autosave | null;
+  /** Settles once the saved video is loaded and saving has started. */
+  ready: Promise<void>;
+  onHide: () => void;
+}
+let session: EditorSession | null = null;
+/** The save status, and the page that shows it (none while the editor page is closed). */
+let saveStatus: SaveStatus = 'idle';
+let showSaveStatus: (status: SaveStatus) => void = () => undefined;
+const setSaveStatus = (status: SaveStatus) => {
+  saveStatus = status;
+  showSaveStatus(status);
+};
+
+function openSession(): EditorSession {
+  const visit = ++editorVisit;
+  if (!autosaveSupported()) return { visit, autosave: null, ready: Promise.resolve(), onHide: () => undefined };
+  const autosave = createAutosave(indexedDbBackend, { onStatus: setSaveStatus });
+  const live = () => session?.visit === visit;
+  // Asks the browser not to clear the saved files when space runs low (it may say no).
+  void navigator.storage?.persist?.().catch(() => undefined);
+  const ready = autosave
+    .restore()
+    .then((found) => {
+      if (found && live()) {
+        setSaveStatus('saved');
+        useToastStore.getState().addToast({ type: 'info', message: 'Opened your last video. It is saved in this browser.' });
+      }
+    })
+    .catch((err) => console.warn('Could not open the saved video', err))
+    .finally(() => {
+      if (live()) autosave.start();
+    });
+  // Write straight away when the tab is hidden or closed.
+  const onHide = () => document.visibilityState === 'hidden' && void autosave.flush();
+  document.addEventListener('visibilitychange', onHide);
+  return { visit, autosave, ready, onHide };
+}
+
+function closeSession() {
+  const closing = session;
+  if (!closing) return;
+  session = null;
+  saveStatus = 'idle';
+  document.removeEventListener('visibilitychange', closing.onHide);
+  const clear = () => {
+    if (editorVisit !== closing.visit) return;
+    useVideoEditorStore.getState().reset();
+    clearTaskValues();
+  };
+  // The last change is written before the project's files are let go.
+  if (closing.autosave) void closing.autosave.stop().finally(clear);
+  else clear();
+}
+
+/**
  * Reopens the last video saved in this browser and keeps saving it. Resolves `ready` once the saved
  * project is loaded, so nothing is imported into the editor before that.
  */
 function useEditorAutosave() {
-  const [status, setStatus] = useState<SaveStatus>('idle');
+  const [status, setStatus] = useState<SaveStatus>(saveStatus);
   const [ready, setReady] = useState(false);
   const ref = useRef<Autosave | null>(null);
 
   useEffect(() => {
-    const visit = ++editorVisit;
-    const { reset } = useVideoEditorStore.getState();
-    if (!autosaveSupported()) {
-      setReady(true);
-      return () => reset();
-    }
-    const autosave = createAutosave(indexedDbBackend, { onStatus: setStatus });
-    ref.current = autosave;
-    let cancelled = false;
-    // Asks the browser not to clear the saved files when space runs low (it may say no).
-    void navigator.storage?.persist?.().catch(() => undefined);
-    autosave
-      .restore()
-      .then((found) => {
-        if (found && !cancelled) {
-          setStatus('saved');
-          useToastStore.getState().addToast({ type: 'info', message: 'Opened your last video. It is saved in this browser.' });
-        }
-      })
-      .catch((err) => console.warn('Could not open the saved video', err))
-      .finally(() => {
-        if (cancelled) return;
-        autosave.start();
-        setReady(true);
-      });
-    // Write straight away when the tab is hidden or closed.
-    const onHide = () => document.visibilityState === 'hidden' && void autosave.flush();
-    document.addEventListener('visibilitychange', onHide);
+    // Came back while jobs kept the last visit open: carry on with that video.
+    session ??= openSession();
+    const current = session;
+    ref.current = current.autosave;
+    showSaveStatus = setStatus;
+    setStatus(saveStatus);
+    useEditorTasks.setState({ editorOpen: true });
+    let mounted = true;
+    void current.ready.then(() => mounted && session === current && setReady(true));
     return () => {
-      cancelled = true;
-      document.removeEventListener('visibilitychange', onHide);
-      // The last change is written before the project's files are let go.
-      void autosave.stop().finally(() => {
-        if (editorVisit === visit) reset();
-      });
+      mounted = false;
+      showSaveStatus = () => undefined;
+      useEditorTasks.setState({ editorOpen: false });
+      useVideoEditorStore.getState().setPlaying(false);
+      // Jobs still running keep the video open; it closes when the editor is next left with none.
+      if (!hasRunningTasks()) closeSession();
     };
   }, []);
 
@@ -556,14 +601,14 @@ function Editor() {
           ))}
         </nav>
         <section className="ve-side" hidden={!sideOpen}>
-          {tab === 'media' && <MediaPanel />}
-          {tab === 'text' && <TextPanel />}
-          {tab === 'audio' && <AudioPanel />}
-          {tab === 'subtitles' && <SubtitlesPanel />}
-          {tab === 'ai' && <AiToolsPanel />}
-          {tab === 'elements' && <ElementsPanel />}
-          {tab === 'effects' && <EffectsPanel />}
-          {tab === 'filters' && <FiltersPanel />}
+          <KeepAlive active={tab === 'media'}><MediaPanel /></KeepAlive>
+          <KeepAlive active={tab === 'text'}><TextPanel /></KeepAlive>
+          <KeepAlive active={tab === 'audio'}><AudioPanel /></KeepAlive>
+          <KeepAlive active={tab === 'subtitles'}><SubtitlesPanel /></KeepAlive>
+          <KeepAlive active={tab === 'ai'}><AiToolsPanel /></KeepAlive>
+          <KeepAlive active={tab === 'elements'}><ElementsPanel /></KeepAlive>
+          <KeepAlive active={tab === 'effects'}><EffectsPanel /></KeepAlive>
+          <KeepAlive active={tab === 'filters'}><FiltersPanel /></KeepAlive>
         </section>
         <main
           ref={fullscreen.ref}

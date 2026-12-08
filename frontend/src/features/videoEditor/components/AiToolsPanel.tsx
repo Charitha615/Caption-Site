@@ -14,6 +14,8 @@ import { useImportFiles } from '../useImportFiles';
 import { Link } from 'react-router-dom';
 import { usePlan } from '../../../hooks/usePlan';
 import { ExpressionPicker, StylePicker, VoiceSelect } from './VoicePicker';
+import { KeepAlive } from './KeepAlive';
+import { awayAction, trackTask, useTaskState } from '../tasks';
 
 const LANGUAGES: { value: TextLanguage; label: string }[] = [
   { value: 'si', label: 'Sinhala' },
@@ -21,16 +23,29 @@ const LANGUAGES: { value: TextLanguage; label: string }[] = [
   { value: 'ta', label: 'Tamil' },
 ];
 
-/** Runs one job at a time and shows its error as a toast. */
-function useTask() {
-  const [busy, setBusy] = useState<string | null>(null);
-  const addToast = useToastStore((s) => s.addToast);
+/** What each job is called while it runs (the app shows it outside the editor too). */
+const TASK_LABELS: Record<string, string> = {
+  dialogue: 'Making a conversation voice-over',
+  voice: 'Making a voice-over',
+  find: 'Finding pauses',
+  clean: 'Removing noise',
+  script: 'Writing a script',
+  titles: 'Suggesting titles',
+  highlights: 'Finding highlights',
+};
+
+/**
+ * Runs one job at a time and shows its error as a toast. The job and its "busy" state live in the
+ * task store under `scope`, so it carries on when the panel or the editor page is closed.
+ */
+function useTask(scope: string) {
+  const [busy, setBusy] = useTaskState<string | null>(`${scope}.busy`, null);
   const run = async (name: string, fn: () => Promise<void>) => {
     setBusy(name);
     try {
-      await fn();
+      await trackTask(TASK_LABELS[name] ?? 'AI tool', fn);
     } catch (err) {
-      addToast({ type: 'error', message: await aiErrorMessage(err) });
+      useToastStore.getState().addToast({ type: 'error', message: await aiErrorMessage(err), action: awayAction() });
     } finally {
       setBusy(null);
     }
@@ -91,15 +106,15 @@ function newCharacter(cast: DialogueSpeaker[]): DialogueSpeaker {
 
 /** A conversation voice-over: a cast with their own voices, and a "Name: line" script. */
 function Conversation({ voices }: { voices: VoiceOption[] }) {
-  const [cast, setCast] = useState<DialogueSpeaker[]>([
+  const [cast, setCast] = useTaskState<DialogueSpeaker[]>('ai.Conversation.cast', [
     { name: 'Host', voice: 'Puck', style: '' },
     { name: 'Guest', voice: 'Kore', style: '' },
   ]);
-  const [script, setScript] = useState('');
-  const { busy, run } = useTask();
+  const [script, setScript] = useTaskState('ai.Conversation.script', '');
+  const { busy, run } = useTask('ai.Conversation');
   const { importFiles } = useImportFiles();
   const scriptRef = useRef<HTMLTextAreaElement>(null);
-  const [progress, setProgress] = useState<VoiceOverProgress | null>(null);
+  const [progress, setProgress] = useTaskState<VoiceOverProgress | null>('ai.Conversation.progress', null);
 
   const parsed = parseScript(script, cast);
   const parts = splitDialogue(parsed.turns).length;
@@ -199,7 +214,7 @@ function Conversation({ voices }: { voices: VoiceOption[] }) {
 }
 
 function VoiceOver({ text, setText }: { text: string; setText: (t: string) => void }) {
-  const [mode, setMode] = useState<'single' | 'conversation'>('single');
+  const [mode, setMode] = useTaskState<'single' | 'conversation'>('ai.VoiceOver.mode', 'single');
   const voices = useVoices();
   return (
     <div className="ve-recorder">
@@ -213,13 +228,13 @@ function VoiceOver({ text, setText }: { text: string; setText: (t: string) => vo
 }
 
 function SingleVoice({ voices, text, setText }: { voices: VoiceOption[]; text: string; setText: (t: string) => void }) {
-  const [voice, setVoice] = useState('Kore');
-  const [style, setStyle] = useState('');
-  const { busy, run } = useTask();
+  const [voice, setVoice] = useTaskState('ai.SingleVoice.voice', 'Kore');
+  const [style, setStyle] = useTaskState('ai.SingleVoice.style', '');
+  const { busy, run } = useTask('ai.SingleVoice');
   const { importFiles } = useImportFiles();
   const textRef = useRef<HTMLTextAreaElement>(null);
   const current = voices.find((v) => v.id === voice);
-  const [progress, setProgress] = useState<VoiceOverProgress | null>(null);
+  const [progress, setProgress] = useTaskState<VoiceOverProgress | null>('ai.SingleVoice.progress', null);
   const parts = splitSpeechText(text).length;
 
   const generate = () => run('voice', async () => {
@@ -260,10 +275,10 @@ function SingleVoice({ voices, text, setText }: { voices: VoiceOption[]; text: s
 }
 
 function SilenceRemoval() {
-  const [threshold, setThreshold] = useState(DEFAULT_SILENCE.thresholdDb);
-  const [minSilence, setMinSilence] = useState(DEFAULT_SILENCE.minSilence);
-  const [found, setFound] = useState<[number, number][] | null>(null);
-  const { busy, run } = useTask();
+  const [threshold, setThreshold] = useTaskState('ai.SilenceRemoval.threshold', DEFAULT_SILENCE.thresholdDb);
+  const [minSilence, setMinSilence] = useTaskState('ai.SilenceRemoval.minSilence', DEFAULT_SILENCE.minSilence);
+  const [found, setFound] = useTaskState<[number, number][] | null>('ai.SilenceRemoval.found', null);
+  const { busy, run } = useTask('ai.SilenceRemoval');
   const addToast = useToastStore((s) => s.addToast);
   const find = () => run('find', async () => {
     const s = useVideoEditorStore.getState();
@@ -307,9 +322,9 @@ function SilenceRemoval() {
 
 function NoiseRemoval() {
   const clip = useVideoEditorStore((s) => s.clips.find((c) => c.id === s.selectedId));
-  const [strength, setStrength] = useState(0.7);
-  const [progress, setProgress] = useState(0);
-  const { busy, run } = useTask();
+  const [strength, setStrength] = useTaskState('ai.NoiseRemoval.strength', 0.7);
+  const [progress, setProgress] = useTaskState('ai.NoiseRemoval.progress', 0);
+  const { busy, run } = useTask('ai.NoiseRemoval');
   const { importFiles } = useImportFiles();
   const addToast = useToastStore((s) => s.addToast);
   const usable = clip && (clip.kind === 'video' || clip.kind === 'audio');
@@ -352,12 +367,12 @@ function NoiseRemoval() {
 }
 
 function ScriptWriter({ onUseAsVoice }: { onUseAsVoice: (text: string) => void }) {
-  const [topic, setTopic] = useState('');
-  const [language, setLanguage] = useState<TextLanguage>('si');
-  const [seconds, setSeconds] = useState(60);
-  const [tone, setTone] = useState('friendly');
-  const [lines, setLines] = useState<string[]>([]);
-  const { busy, run } = useTask();
+  const [topic, setTopic] = useTaskState('ai.ScriptWriter.topic', '');
+  const [language, setLanguage] = useTaskState<TextLanguage>('ai.ScriptWriter.language', 'si');
+  const [seconds, setSeconds] = useTaskState('ai.ScriptWriter.seconds', 60);
+  const [tone, setTone] = useTaskState('ai.ScriptWriter.tone', 'friendly');
+  const [lines, setLines] = useTaskState<string[]>('ai.ScriptWriter.lines', []);
+  const { busy, run } = useTask('ai.ScriptWriter');
 
   const addAsText = () => {
     let at = useVideoEditorStore.getState().playhead;
@@ -407,10 +422,10 @@ function ScriptWriter({ onUseAsVoice }: { onUseAsVoice: (text: string) => void }
 function TitleIdeas() {
   const transcript = useTranscript();
   const setName = useVideoEditorStore((s) => s.setName);
-  const [about, setAbout] = useState('');
-  const [language, setLanguage] = useState<TextLanguage>('si');
-  const [titles, setTitles] = useState<string[]>([]);
-  const { busy, run } = useTask();
+  const [about, setAbout] = useTaskState('ai.TitleIdeas.about', '');
+  const [language, setLanguage] = useTaskState<TextLanguage>('ai.TitleIdeas.language', 'si');
+  const [titles, setTitles] = useTaskState<string[]>('ai.TitleIdeas.titles', []);
+  const { busy, run } = useTask('ai.TitleIdeas');
   const context = transcript.length ? transcript.map((l) => l.text).join(' ').slice(0, 20000) : about.trim();
   return (
     <div className="ve-recorder">
@@ -439,9 +454,9 @@ function TitleIdeas() {
 
 function Highlights() {
   const transcript = useTranscript();
-  const [count, setCount] = useState(3);
-  const [moments, setMoments] = useState<Moment[]>([]);
-  const { busy, run } = useTask();
+  const [count, setCount] = useTaskState('ai.Highlights.count', 3);
+  const [moments, setMoments] = useTaskState<Moment[]>('ai.Highlights.moments', []);
+  const { busy, run } = useTask('ai.Highlights');
   const { setPlayhead, removeRanges } = useVideoEditorStore.getState();
   const keepOnly = () => {
     const total = totalDuration(useVideoEditorStore.getState().clips);
@@ -539,14 +554,14 @@ const JOB_LABEL: Record<LinkJob['status'], string> = {
 
 /** Paste one or many TikTok (or direct media) links: the server downloads each in turn and they land in Media. */
 function ImportFromLink() {
-  const [text, setText] = useState('');
-  const [allowed, setAllowed] = useState(false);
-  const [jobs, setJobs] = useState<LinkJob[]>([]);
-  const [running, setRunning] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
+  const [text, setText] = useTaskState('ai.ImportFromLink.text', '');
+  const [allowed, setAllowed] = useTaskState('ai.ImportFromLink.allowed', false);
+  const [jobs, setJobs] = useTaskState<LinkJob[]>('ai.ImportFromLink.jobs', []);
+  const [running, setRunning] = useTaskState('ai.ImportFromLink.running', false);
+  /** The running batch's controller: only Cancel stops it, not closing the panel or the page. */
+  const [controllerNow, setController] = useTaskState<AbortController | null>('ai.ImportFromLink.controller', null);
   const addToast = useToastStore((s) => s.addToast);
   const { importFiles } = useImportFiles();
-  useEffect(() => () => abortRef.current?.abort(), []);
 
   const { urls, invalid } = parseLinks(text);
   const tooMany = urls.length > MAX_LINKS;
@@ -554,9 +569,11 @@ function ImportFromLink() {
 
   const patch = (i: number, p: Partial<LinkJob>) => setJobs((all) => all.map((j, k) => (k === i ? { ...j, ...p } : j)));
 
-  const download = async (list: string[]) => {
+  const download = (list: string[]) => trackTask(list.length > 1 ? `Downloading ${list.length} videos` : 'Downloading a video', () => downloadAll(list), { notify: false });
+
+  const downloadAll = async (list: string[]) => {
     const controller = new AbortController();
-    abortRef.current = controller;
+    setController(controller);
     setRunning(true);
     setJobs(list.map((url) => ({ url, status: 'waiting', loaded: 0, total: null })));
     let done = 0;
@@ -582,13 +599,13 @@ function ImportFromLink() {
         }
       }
     }
-    abortRef.current = null;
+    setController(null);
     setRunning(false);
     if (done > 0) {
       setText('');
-      addToast({ type: failed ? 'warning' : 'success', message: `${done} of ${list.length} ${list.length === 1 ? 'video is' : 'videos are'} in your media.${failed ? ` ${failed} failed.` : ''}` });
+      addToast({ type: failed ? 'warning' : 'success', message: `${done} of ${list.length} ${list.length === 1 ? 'video is' : 'videos are'} in your media.${failed ? ` ${failed} failed.` : ''}`, action: awayAction() });
     } else if (failed > 0) {
-      addToast({ type: 'error', message: list.length === 1 ? 'The download failed. See the reason below.' : 'None of the links could be downloaded. See the reasons below.' });
+      addToast({ type: 'error', message: list.length === 1 ? 'The download failed. See the reason below.' : 'None of the links could be downloaded. See the reasons below.', action: awayAction() });
     }
   };
 
@@ -623,7 +640,7 @@ function ImportFromLink() {
         <span>I own {urls.length > 1 ? 'these videos' : 'this video'} or have permission to use {urls.length > 1 ? 'them' : 'it'}</span>
       </label>
       {running ? (
-        <button type="button" className="ve-secondary-btn" onClick={() => abortRef.current?.abort()}><X size={14} aria-hidden="true" /> Cancel {jobs.length > 1 ? 'all' : ''}</button>
+        <button type="button" className="ve-secondary-btn" onClick={() => controllerNow?.abort()}><X size={14} aria-hidden="true" /> Cancel {jobs.length > 1 ? 'all' : ''}</button>
       ) : (
         <button type="button" className="ve-export" disabled={!canStart} onClick={() => void download(urls)}>
           <Link2 size={16} aria-hidden="true" /> {urls.length > 1
@@ -686,8 +703,8 @@ function ProToolNotice({ title }: { title: string }) {
 }
 
 export function AiToolsPanel() {
-  const [tool, setTool] = useState<AiTool>('link');
-  const [voiceText, setVoiceText] = useState('');
+  const [tool, setTool] = useTaskState<AiTool>('ai.AiToolsPanel.tool', 'link');
+  const [voiceText, setVoiceText] = useTaskState('ai.AiToolsPanel.voiceText', '');
   const current = AI_TOOLS.find((t) => t.id === tool)!;
   const plan = usePlan();
   const locked = (t: { pro?: boolean }) => Boolean(t.pro) && plan.known && !plan.features.editor_ai;
@@ -702,22 +719,22 @@ export function AiToolsPanel() {
         ))}
       </div>
       <h2 className="ve-panel-title">{current.title}</h2>
-      {locked(current) ? <ProToolNotice title={current.title} /> : <>
-      {tool === 'link' && <ImportFromLink />}
-      {tool === 'voice' && <VoiceOver text={voiceText} setText={setVoiceText} />}
-      {tool === 'silence' && <SilenceRemoval />}
-      {tool === 'noise' && <NoiseRemoval />}
-      {tool === 'script' && (
+      {locked(current) && <ProToolNotice title={current.title} />}
+      {/* Every opened tool stays mounted, so a running job keeps going while another tool is shown. */}
+      <KeepAlive active={tool === 'link' && !locked(current)}><ImportFromLink /></KeepAlive>
+      <KeepAlive active={tool === 'voice' && !locked(current)}><VoiceOver text={voiceText} setText={setVoiceText} /></KeepAlive>
+      <KeepAlive active={tool === 'silence' && !locked(current)}><SilenceRemoval /></KeepAlive>
+      <KeepAlive active={tool === 'noise' && !locked(current)}><NoiseRemoval /></KeepAlive>
+      <KeepAlive active={tool === 'script' && !locked(current)}>
         <ScriptWriter
           onUseAsVoice={(text) => {
             setVoiceText(text);
             setTool('voice');
           }}
         />
-      )}
-      {tool === 'titles' && <TitleIdeas />}
-      {tool === 'highlights' && <Highlights />}
-      </>}
+      </KeepAlive>
+      <KeepAlive active={tool === 'titles' && !locked(current)}><TitleIdeas /></KeepAlive>
+      <KeepAlive active={tool === 'highlights' && !locked(current)}><Highlights /></KeepAlive>
     </div>
   );
 }

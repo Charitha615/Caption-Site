@@ -10,6 +10,7 @@ import { SUBTITLE_STYLE, useVideoEditorStore, type SubtitleLine } from '../store
 import { loadSubjectSegmenter } from '../../../utils/subjectMask';
 import { OPEN_CAPTION_STUDIO } from './CaptionStudioDialog';
 import { parseSubtitles } from '../../editor/utils/importCaptions';
+import { awayAction, trackTask, useTaskState } from '../tasks';
 
 const SPEECH_LANGUAGES: { value: SpeechLanguage; label: string }[] = [
   { value: 'si', label: 'Sinhala (සිංහල)' },
@@ -89,7 +90,7 @@ function SubtitlePosition({ style, onChange }: { style: TextStyle; onChange: (pa
 
 function useToastError() {
   const addToast = useToastStore((s) => s.addToast);
-  return async (err: unknown) => addToast({ type: 'error', message: await aiErrorMessage(err) });
+  return async (err: unknown) => addToast({ type: 'error', message: await aiErrorMessage(err), action: awayAction() });
 }
 
 /** "0:35–1:08, 2:10–2:41" */
@@ -111,20 +112,22 @@ function AutoSubtitles({ replaceTrackId }: { replaceTrackId?: string }) {
   const hasClips = useVideoEditorStore((s) => s.clips.some((c) => c.kind === 'video' || c.kind === 'audio'));
   const tracks = useVideoEditorStore((s) => s.tracks);
   const addToast = useToastStore((s) => s.addToast);
-  const [language, setLanguage] = useState<SpeechLanguage>('si');
-  const [progress, setProgress] = useState<SubtitleProgress | null>(null);
+  // Kept in the task store, so generating carries on when the panel or the editor page is closed.
+  const [language, setLanguage] = useTaskState<SpeechLanguage>('subs.auto.language', 'si');
+  const [progress, setProgress] = useTaskState<SubtitleProgress | null>('subs.auto.progress', null);
   /** Stretches left without subtitles by the last run (its parts failed), on the track it made. */
-  const [missing, setMissing] = useState<{ trackId: string; ranges: MissingRange[] } | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
-
-  useEffect(() => () => abortRef.current?.abort(), []);
+  const [missing, setMissing] = useTaskState<{ trackId: string; ranges: MissingRange[] } | null>('subs.auto.missing', null);
+  /** Only Cancel stops a run, not closing the panel or the page. */
+  const [controllerNow, setController] = useTaskState<AbortController | null>('subs.auto.controller', null);
 
   /** Whole timeline, or (`fill`) only the missing stretches, merged into their track. */
-  const run = async (fill?: { trackId: string; ranges: MissingRange[] }) => {
+  const run = (fill?: { trackId: string; ranges: MissingRange[] }) => trackTask('Generating subtitles', () => generate(fill), { notify: false });
+
+  const generate = async (fill?: { trackId: string; ranges: MissingRange[] }) => {
     const s = useVideoEditorStore.getState();
     s.setPlaying(false);
     const controller = new AbortController();
-    abortRef.current = controller;
+    setController(controller);
     try {
       const { lines, missing: gaps, error } = await generateSubtitles(s, language, setProgress, controller.signal, fill?.ranges);
       if (controller.signal.aborted) return;
@@ -144,16 +147,17 @@ function AutoSubtitles({ replaceTrackId }: { replaceTrackId?: string }) {
         addToast({
           type: lines.length ? 'warning' : 'error',
           message: `No subtitles yet for ${rangesLabel(gaps)}${why}. ${lines.length ? 'Everything else was added. ' : ''}Use “Caption the missing parts” to try those again.`,
+          action: awayAction(),
         });
       } else if (lines.length === 0) {
-        addToast({ type: 'info', message: fill ? 'No speech was found in the missing parts.' : 'No speech was found on the timeline.' });
+        addToast({ type: 'info', message: fill ? 'No speech was found in the missing parts.' : 'No speech was found on the timeline.', action: awayAction() });
       } else {
-        addToast({ type: 'success', message: fill ? `${lines.length} lines added. The subtitles are complete.` : `${lines.length} subtitle lines added.` });
+        addToast({ type: 'success', message: fill ? `${lines.length} lines added. The subtitles are complete.` : `${lines.length} subtitle lines added.`, action: awayAction() });
       }
     } catch (err) {
-      if (!controller.signal.aborted) addToast({ type: 'error', message: await aiErrorMessage(err) });
+      if (!controller.signal.aborted) addToast({ type: 'error', message: await aiErrorMessage(err), action: awayAction() });
     } finally {
-      abortRef.current = null;
+      setController(null);
       setProgress(null);
     }
   };
@@ -176,7 +180,7 @@ function AutoSubtitles({ replaceTrackId }: { replaceTrackId?: string }) {
           <p className="ve-panel-hint" aria-live="polite">
             {progress.phase === 'mixing' ? 'Reading the sound…' : `Listening… part ${Math.min(progress.done + 1, progress.total)} of ${progress.total}`}
           </p>
-          <button type="button" className="ve-secondary-btn" onClick={() => abortRef.current?.abort()}><X size={14} aria-hidden="true" /> Cancel</button>
+          <button type="button" className="ve-secondary-btn" onClick={() => controllerNow?.abort()}><X size={14} aria-hidden="true" /> Cancel</button>
         </>
       ) : (
         <>
@@ -202,14 +206,23 @@ function AutoSubtitles({ replaceTrackId }: { replaceTrackId?: string }) {
   );
 }
 
-/** A small "busy while running" wrapper that shows errors as toasts. */
-function useTask() {
-  const [busy, setBusy] = useState<string | null>(null);
+const TASK_LABELS: Record<string, string> = {
+  translate: 'Translating subtitles',
+  singlish: 'Converting subtitles to Sinhala',
+  convert: 'Converting to Sinhala',
+};
+
+/**
+ * A small "busy while running" wrapper that shows errors as toasts. The job and its busy state live
+ * in the task store under `scope`, so it carries on when the panel or the editor page is closed.
+ */
+function useTask(scope: string) {
+  const [busy, setBusy] = useTaskState<string | null>(`${scope}.busy`, null);
   const toastError = useToastError();
   const run = async (name: string, fn: () => Promise<void>) => {
     setBusy(name);
     try {
-      await fn();
+      await trackTask(TASK_LABELS[name] ?? 'Subtitles', fn);
     } catch (err) {
       await toastError(err);
     } finally {
@@ -220,9 +233,9 @@ function useTask() {
 }
 
 function SinglishConverter() {
-  const [input, setInput] = useState('');
-  const [output, setOutput] = useState('');
-  const { busy, run } = useTask();
+  const [input, setInput] = useTaskState('subs.singlish.input', '');
+  const [output, setOutput] = useTaskState('subs.singlish.output', '');
+  const { busy, run } = useTask('subs.singlish');
   const addTextClip = useVideoEditorStore((s) => s.addTextClip);
   return (
     <div className="ve-recorder">
@@ -420,9 +433,9 @@ export function SubtitlesPanel() {
   const clips = useVideoEditorStore((s) => s.clips);
   const name = useVideoEditorStore((s) => s.name);
   const { styleSubtitles, setSubtitles, toggleTrack } = useVideoEditorStore.getState();
-  const { busy, run } = useTask();
+  const { busy, run } = useTask('subs.panel');
   const [importing, setImporting] = useState(false);
-  const [to, setTo] = useState<TextLanguage>('en');
+  const [to, setTo] = useTaskState<TextLanguage>('subs.panel.to', 'en');
   const addToast = useToastStore((s) => s.addToast);
 
   const subtitleTracks = tracks.filter((t) => t.subtitles);

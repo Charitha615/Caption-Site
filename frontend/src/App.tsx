@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useSearchP
 import { useAuthStore } from './stores/authStore';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { ToastContainer } from './components/Toast/ToastContainer';
+import { EditorTasksPill } from './components/EditorTasks/EditorTasksPill';
 import { ErrorBoundary } from './components/ErrorBoundary/ErrorBoundary';
 import { LoadingState } from './components/LoadingState/LoadingState';
 import { AppLayout } from './layouts/AppLayout/AppLayout';
@@ -168,6 +169,8 @@ export const App: React.FC = () => {
       <RoutedApp />
       {/* One toast host for every screen, including the editor. */}
       <ToastContainer />
+      {/* Video editor jobs that keep running on other pages. */}
+      <EditorTasksPill />
     </BrowserRouter>
   );
 };
