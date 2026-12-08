@@ -28,7 +28,7 @@
 .dash-hero-scene { position: relative; z-index: 1; min-height: 360px; }
 .dash-hero-canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
 
-.dash-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.dash-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
 .dash-stat {
   display: flex; align-items: center; gap: 14px;
   padding: 16px 18px; border-radius: 14px;

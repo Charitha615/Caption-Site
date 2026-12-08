@@ -24,14 +24,17 @@ class VideoProjectController extends Controller
 
     public const MAX_THUMB_BYTES = 80 * 1024;
 
+    /** Columns needed for a list entry (never the layout itself). */
+    public const SUMMARY_COLUMNS = ['id', 'uuid', 'name', 'aspect', 'duration', 'clip_count', 'thumb', 'last_active_at', 'created_at', 'updated_at'];
+
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
         $projects = VideoProject::where('user_id', $user->id)->latest('updated_at')
-            ->get(['id', 'uuid', 'name', 'aspect', 'duration', 'clip_count', 'thumb', 'created_at', 'updated_at']);
+            ->get(self::SUMMARY_COLUMNS);
 
         return $this->successResponse([
-            'projects' => $projects->map(fn (VideoProject $p) => $this->summary($p)),
+            'projects' => $projects->map(fn (VideoProject $p) => self::summary($p)),
             'limit' => $this->limit($request),
         ], 'Video projects retrieved');
     }
@@ -39,8 +42,9 @@ class VideoProjectController extends Controller
     public function show(Request $request, VideoProject $videoProject): JsonResponse
     {
         $this->ensureOwner($request, $videoProject);
+        $videoProject->markActive();
 
-        return $this->successResponse(['project' => $this->summary($videoProject) + ['data' => json_decode($videoProject->data, true)]], 'Video project retrieved');
+        return $this->successResponse(['project' => self::summary($videoProject) + ['data' => json_decode($videoProject->data, true)]], 'Video project retrieved');
     }
 
     public function store(Request $request): JsonResponse
@@ -53,15 +57,17 @@ class VideoProjectController extends Controller
         $project->user_id = $request->user()->id;
         $project->save();
 
-        return $this->successResponse(['project' => $this->summary($project)], 'Video project saved', 201);
+        return $this->successResponse(['project' => self::summary($project)], 'Video project saved', 201);
     }
 
     public function update(Request $request, VideoProject $videoProject): JsonResponse
     {
         $this->ensureOwner($request, $videoProject);
-        $videoProject->fill($this->validated($request))->save();
+        $videoProject->fill($this->validated($request));
+        $videoProject->last_active_at = now();
+        $videoProject->save();
 
-        return $this->successResponse(['project' => $this->summary($videoProject)], 'Video project saved');
+        return $this->successResponse(['project' => self::summary($videoProject)], 'Video project saved');
     }
 
     public function destroy(Request $request, VideoProject $videoProject): JsonResponse
@@ -83,9 +89,13 @@ class VideoProjectController extends Controller
             'data.tracks' => ['present', 'array'],
             'data.clips' => ['present', 'array'],
             'data.media' => ['present', 'array'],
+            'data.fonts' => ['sometimes', 'array'],
+            'data.zoom' => ['sometimes', 'numeric'],
+            'data.snap' => ['sometimes', 'boolean'],
             'thumb' => ['nullable', 'string', 'max:'.self::MAX_THUMB_BYTES, 'regex:/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/'],
         ]);
-        $json = (string) json_encode($data['data']);
+        // The whole layout is kept: validated() would drop keys without a rule of their own.
+        $json = (string) json_encode($request->input('data'));
         if (strlen($json) > self::MAX_DATA_BYTES) {
             throw ValidationException::withMessages(['data' => 'This project is too big to save online. Download a project file instead.']);
         }
@@ -114,8 +124,8 @@ class VideoProjectController extends Controller
         return $limit === null ? null : (int) $limit;
     }
 
-    /** @return array{uuid: string, name: string, aspect: string, duration: float, clip_count: int, thumb: ?string, created_at: ?string, updated_at: ?string} */
-    private function summary(VideoProject $p): array
+    /** @return array{uuid: string, name: string, aspect: string, duration: float, clip_count: int, thumb: ?string, days_left: ?int, deletes_at: ?string, created_at: ?string, updated_at: ?string} */
+    public static function summary(VideoProject $p): array
     {
         return [
             'uuid' => $p->uuid,
@@ -124,6 +134,8 @@ class VideoProjectController extends Controller
             'duration' => (float) $p->duration,
             'clip_count' => (int) $p->clip_count,
             'thumb' => $p->thumb,
+            'days_left' => $p->daysUntilDeletion(),
+            'deletes_at' => $p->deletesAt()?->toISOString(),
             'created_at' => $p->created_at?->toISOString(),
             'updated_at' => $p->updated_at?->toISOString(),
         ];

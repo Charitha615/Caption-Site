@@ -33,6 +33,7 @@ import { useImportFiles } from '../../features/videoEditor/useImportFiles';
 import { CaptionStudioDialog, OPEN_CAPTION_STUDIO } from '../../features/videoEditor/components/CaptionStudioDialog';
 import { fetchCaptionProject, placeCaptionProject, type FromCaptionsProgress } from '../../features/videoEditor/fromCaptions';
 import { FROM_CAPTIONS_PARAM } from '../../features/handoff/captionHandoff';
+import { OPEN_VIDEO_PROJECT_PARAM } from '../../features/videoEditor/paths';
 import { toAppError } from '../../services/errors';
 import { ReportIssueDialog } from '../../features/support/ReportIssueDialog';
 import '../../features/videoEditor/videoEditor.css';
@@ -349,6 +350,51 @@ function useOpenFromCaptions(ready: boolean, startNew: () => Promise<void>) {
   };
 }
 
+/**
+ * Opens a video project saved to the account (`?open=<uuid>`, from the dashboard or the projects
+ * page) once the editor is ready. A video in the editor that is not saved to the account is replaced
+ * only after asking.
+ */
+function useOpenSavedProject(ready: boolean, openOnline: (uuid: string) => Promise<void>) {
+  const [params, setParams] = useSearchParams();
+  const requested = params.get(OPEN_VIDEO_PROJECT_PARAM);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
+  const addToast = useToastStore((st) => st.addToast);
+
+  const open = async (uuid: string) => {
+    setConfirming(null);
+    setOpening(true);
+    try {
+      await openOnline(uuid);
+    } catch (err) {
+      addToast({ type: 'error', message: toAppError(err, 'Could not open the video project. It may have been deleted.').message });
+    } finally {
+      setOpening(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!ready || !requested) return;
+    setParams((p) => {
+      p.delete(OPEN_VIDEO_PROJECT_PARAM);
+      return p;
+    }, { replace: true });
+    const s = useVideoEditorStore.getState();
+    if (s.projectUuid === requested) return; // already open
+    if (s.clips.length > 0 && !s.projectUuid) setConfirming(requested);
+    else void open(requested);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, requested]);
+
+  return {
+    confirming,
+    opening,
+    confirm: () => confirming && void open(confirming),
+    dismiss: () => setConfirming(null),
+  };
+}
+
 function togglePlay() {
   const s = useVideoEditorStore.getState();
   const end = totalDuration(s.clips);
@@ -387,6 +433,7 @@ function Editor() {
     setProjectsOpen(false);
     addToast({ type: 'success', message: `Opened “${project.name}”.` });
   };
+  const openSaved = useOpenSavedProject(ready, openOnline);
   const downloadProject = async () => {
     const blob = await packProjectFile();
     downloadBlob(blob, projectFileName(useVideoEditorStore.getState().name));
@@ -584,6 +631,21 @@ function Editor() {
           <div className="ve-modal-actions">
             <button type="button" className="ve-secondary-btn" onClick={fromCaptions.dismiss}>Keep the open video</button>
             <button type="button" className="ve-export" onClick={fromCaptions.confirm}>Replace and open</button>
+          </div>
+        </div>
+      </Modal>
+      {openSaved.opening && (
+        <div className="ve-restoring" role="status">
+          <Loader2 size={22} className="ve-spin" aria-hidden="true" />
+          Opening your video project…
+        </div>
+      )}
+      <Modal isOpen={openSaved.confirming !== null} onClose={openSaved.dismiss} title="Open this video project?" size="sm">
+        <div className="ve-reset-options">
+          <p className="ve-panel-hint">The editor holds one video at a time, and the one open now is not saved to your account. Opening the project replaces it. Export it or download its project file first if you want to keep it.</p>
+          <div className="ve-modal-actions">
+            <button type="button" className="ve-secondary-btn" onClick={openSaved.dismiss}>Keep the open video</button>
+            <button type="button" className="ve-export" onClick={openSaved.confirm}>Replace and open</button>
           </div>
         </div>
       </Modal>

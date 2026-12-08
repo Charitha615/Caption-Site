@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\ProjectResource;
 use App\Models\Export;
 use App\Models\Project;
+use App\Models\VideoProject;
 use App\Services\Usage\UsageService;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -31,6 +32,10 @@ class DashboardController extends Controller
             ->take(6)
             ->get();
 
+        $videoProjects = VideoProject::where('user_id', $user->id);
+        $videoProjectCount = (clone $videoProjects)->count();
+        $recentVideoProjects = $videoProjects->latest('updated_at')->take(6)->get(VideoProjectController::SUMMARY_COLUMNS);
+
         return $this->successResponse([
             'summary' => [
                 'total_projects' => $counts['all'],
@@ -38,6 +43,7 @@ class DashboardController extends Controller
                 'completed_projects' => $counts['ready'],
                 'draft_projects' => $counts['draft'],
                 'failed_projects' => $counts['failed'],
+                'video_projects' => $videoProjectCount,
                 'caption_minutes_used' => $usageSummary['caption_minutes']['used'],
                 'caption_minutes_limit' => $usageSummary['caption_minutes']['limit'],
                 'rendered_videos_count' => Export::where('user_id', $user->id)
@@ -47,6 +53,7 @@ class DashboardController extends Controller
             ],
             'usage' => $usageSummary,
             'recent_projects' => ProjectResource::collection($recentProjects),
+            'recent_video_projects' => $recentVideoProjects->map(fn (VideoProject $p) => VideoProjectController::summary($p))->values(),
         ], 'Dashboard summary retrieved');
     }
 }

@@ -134,6 +134,7 @@ export function ProjectsDialog({ onClose, cloud, onOpenOnline, onOpenFile, onDow
                     <small>
                       {formatTime(p.duration, false)} · {p.clip_count} {p.clip_count === 1 ? 'clip' : 'clips'} · {p.aspect}
                       {p.updated_at && <> · edited {formatTimeAgo(p.updated_at)}</>}
+                      {p.days_left != null && <> · {p.days_left === 0 ? 'deleted today' : `${p.days_left} day${p.days_left === 1 ? '' : 's'} left`}</>}
                     </small>
                   </span>
                   {confirming === 'delete' ? (
@@ -177,7 +178,7 @@ export function ProjectsDialog({ onClose, cloud, onOpenOnline, onOpenFile, onDow
             })}
           </ul>
           {cloud === 'full' && <p className="ve-panel-hint"><Link to="/billing">Pro</Link> keeps up to 200 videos online.</p>}
-          <p className="ve-panel-hint">Only the edit (clips, text, effects) is saved to your account; your video files stay on your device. On another computer, pick the same files when asked.</p>
+          <p className="ve-panel-hint">Only the edit (clips, text, effects) is saved to your account; your video files stay on your device. On another computer, pick the same files when asked. Projects not opened or edited for 28 days are deleted.</p>
         </section>
       </div>
     </div>

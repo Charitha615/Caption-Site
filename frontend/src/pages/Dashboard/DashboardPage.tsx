@@ -14,6 +14,8 @@ import { Skeleton } from '../../components/Skeleton/Skeleton';
 import { SplineScene } from '../../components/SplineScene/SplineScene';
 import { Spotlight } from '../../components/Spotlight/Spotlight';
 import { ProjectCard } from '../../features/projects/ProjectCard';
+import { VideoProjectCard } from '../../features/projects/VideoProjectCard';
+import type { OnlineProject } from '../../features/videoEditor/projects/videoProjectService';
 import { AiKeyNotice } from '../../features/account/AiKeyNotice';
 import { TrialNotice } from '../../features/billing/TrialNotice';
 import { toAppError } from '../../services/errors';
@@ -102,13 +104,14 @@ export const DashboardPage: React.FC = () => {
   useDocumentTitle('Dashboard');
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
-  const { dashboardData, loadDashboard, deleteProject } = useProjectStore();
+  const { dashboardData, loadDashboard, deleteProject, deleteVideoProject } = useProjectStore();
   const setUsage = useUsageStore((s) => s.set);
   const addToast = useToastStore((s) => s.addToast);
 
   const [error, setError] = useState<string | null>(null);
   const [projectToDelete, setProjectToDelete] = useState<Project | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [videoToDelete, setVideoToDelete] = useState<OnlineProject | null>(null);
 
   const load = async () => {
     setError(null);
@@ -140,6 +143,20 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
+  const confirmDeleteVideo = async () => {
+    if (!videoToDelete) return;
+    setDeleting(true);
+    try {
+      await deleteVideoProject(videoToDelete.uuid);
+      addToast({ type: 'success', message: `“${videoToDelete.name}” was deleted.` });
+      setVideoToDelete(null);
+    } catch (err) {
+      addToast({ type: 'error', message: toAppError(err, 'Could not delete the video project.').message });
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   if (error && !dashboardData) {
     return <RetryState title="Could not load your dashboard" message={error} onRetry={load} />;
   }
@@ -147,6 +164,7 @@ export const DashboardPage: React.FC = () => {
   const summary = dashboardData?.summary;
   const maxUploadMb = dashboardData?.usage?.max_upload_mb;
   const projects = dashboardData?.recent_projects ?? [];
+  const videoProjects = dashboardData?.recent_video_projects ?? [];
   const firstName = user?.name?.split(' ')[0];
 
   return (
@@ -197,13 +215,14 @@ export const DashboardPage: React.FC = () => {
       <section className="dash-stats" aria-label="Project summary">
         {summary ? (
           <>
-            <StatTile icon={<FolderOpen size={18} />} label="Projects" value={summary.total_projects} />
+            <StatTile icon={<FolderOpen size={18} />} label="Caption projects" value={summary.total_projects} />
+            <StatTile icon={<Scissors size={18} />} label="Video editor projects" value={summary.video_projects ?? videoProjects.length} />
             <StatTile icon={<Loader size={18} />} label="Processing" value={summary.processing_projects} />
             <StatTile icon={<CheckCircle2 size={18} />} label="Ready" value={summary.completed_projects} />
             <StatTile icon={<Clapperboard size={18} />} label="Videos rendered" value={summary.rendered_videos_count} />
           </>
         ) : (
-          Array.from({ length: 4 }, (_, i) => <Skeleton key={i} height={78} />)
+          Array.from({ length: 5 }, (_, i) => <Skeleton key={i} height={78} />)
         )}
       </section>
 
@@ -219,7 +238,7 @@ export const DashboardPage: React.FC = () => {
 
       <section aria-labelledby="recent-title">
         <div className="dash-section-head">
-          <h3 id="recent-title">Recent projects</h3>
+          <h3 id="recent-title">Recent caption projects</h3>
           {projects.length > 0 && <Link to="/projects">View all</Link>}
         </div>
         {!dashboardData ? (
@@ -238,6 +257,37 @@ export const DashboardPage: React.FC = () => {
         )}
       </section>
 
+      <section aria-labelledby="recent-video-title">
+        <div className="dash-section-head">
+          <h3 id="recent-video-title">Recent video editor projects</h3>
+          {videoProjects.length > 0 && <Link to="/projects?type=video">View all</Link>}
+        </div>
+        {!dashboardData ? (
+          <div className="dash-projects">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} height={240} />)}</div>
+        ) : videoProjects.length === 0 ? (
+          <EmptyState
+            icon={<Clapperboard size={28} />}
+            title="No video projects yet"
+            description="Edit a video in the video editor: your project is saved here automatically (only the edit, your files stay on your device)."
+            action={<Button variant="secondary" onClick={() => navigate(VIDEO_EDITOR_PATH)} startIcon={<Scissors size={16} aria-hidden="true" />}>Open video editor</Button>}
+          />
+        ) : (
+          <div className="dash-projects">
+            {videoProjects.map((p) => <VideoProjectCard key={p.uuid} project={p} onDelete={setVideoToDelete} />)}
+          </div>
+        )}
+      </section>
+
+      <ConfirmDialog
+        isOpen={!!videoToDelete}
+        title="Delete video project?"
+        message={<p><strong>{videoToDelete?.name}</strong> will be removed from your account. Your video files on this device are not touched.</p>}
+        confirmLabel="Delete project"
+        tone="danger"
+        isLoading={deleting}
+        onConfirm={confirmDeleteVideo}
+        onCancel={() => setVideoToDelete(null)}
+      />
       <ConfirmDialog
         isOpen={!!projectToDelete}
         title="Delete project?"

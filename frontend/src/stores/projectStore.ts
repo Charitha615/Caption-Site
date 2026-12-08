@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { projectService } from '../services/projectService';
+import { videoProjectService } from '../features/videoEditor/projects/videoProjectService';
 import type {
   CreateProjectPayload,
   DashboardData,
@@ -33,6 +34,8 @@ interface ProjectState {
   createProject: (payload: CreateProjectPayload) => Promise<Project>;
   updateProject: (uuid: string, payload: UpdateProjectPayload) => Promise<Project>;
   deleteProject: (uuid: string) => Promise<void>;
+  /** Deletes a video editor project saved to the account. */
+  deleteVideoProject: (uuid: string) => Promise<void>;
   setProject: (project: Project) => void;
   checkStatus: (uuid: string) => Promise<ProjectStatusResponse>;
 }
@@ -121,6 +124,16 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       currentProject: state.currentProject?.uuid === uuid ? null : state.currentProject,
       dashboardData: state.dashboardData
         ? { ...state.dashboardData, recent_projects: state.dashboardData.recent_projects.filter((p) => p.uuid !== uuid) }
+        : null,
+    }));
+    void get().loadDashboard().catch(() => undefined);
+  },
+
+  deleteVideoProject: async (uuid) => {
+    await videoProjectService.remove(uuid);
+    set((state) => ({
+      dashboardData: state.dashboardData
+        ? { ...state.dashboardData, recent_video_projects: state.dashboardData.recent_video_projects?.filter((p) => p.uuid !== uuid) }
         : null,
     }));
     void get().loadDashboard().catch(() => undefined);

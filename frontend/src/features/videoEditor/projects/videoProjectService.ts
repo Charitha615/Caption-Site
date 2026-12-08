@@ -12,6 +12,9 @@ export interface OnlineProject {
   duration: number;
   clip_count: number;
   thumb: string | null;
+  /** Days until it is deleted for being unused (opening or editing restarts the count); null = never. */
+  days_left?: number | null;
+  deletes_at?: string | null;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -43,8 +46,16 @@ export function currentLayout(): { name: string; aspect: AspectRatio; data: Onli
 
 /** Turns a project from the account into one the editor can open (every file still to be found). */
 export function toSavedProject(project: OnlineProject & { data: OnlineLayout }): SavedProject {
+  const data: Partial<OnlineLayout> = project.data ?? {};
   return {
-    ...project.data,
+    ...data,
+    // Projects saved before the server kept every key come back without some of them.
+    tracks: data.tracks ?? [],
+    clips: data.clips ?? [],
+    media: data.media ?? [],
+    fonts: data.fonts ?? [],
+    zoom: typeof data.zoom === 'number' ? data.zoom : 60,
+    snap: typeof data.snap === 'boolean' ? data.snap : true,
     version: 1,
     savedAt: Date.now(),
     name: project.name,

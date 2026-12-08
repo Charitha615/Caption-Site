@@ -79,3 +79,51 @@
   .projects-filters-row { flex-direction: column; align-items: stretch !important; }
   .projects-top-bar { flex-wrap: wrap; gap: 12px; }
 }
+
+/* Caption projects / Video editor projects switch */
+.projects-type-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border-color);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.projects-type-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  margin-bottom: -1px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.projects-type-tab:hover { color: var(--text-main); }
+
+.projects-type-tab.is-active {
+  color: var(--brand-primary);
+  border-bottom-color: var(--brand-primary);
+}
+
+.projects-type-tab .filter-pill-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.projects-type-note {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}

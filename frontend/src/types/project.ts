@@ -1,3 +1,4 @@
+import type { OnlineProject } from '../features/videoEditor/projects/videoProjectService';
 import type { PlanFeatures } from './auth';
 export type ProjectStatus =
   | 'draft'
@@ -123,6 +124,8 @@ export interface DashboardMetrics {
   caption_minutes_used: number;
   caption_minutes_limit: number | null;
   rendered_videos_count: number;
+  /** Video editor projects saved to the account; missing on older servers. */
+  video_projects?: number;
 }
 
 export interface UsageMeter {
@@ -183,6 +186,8 @@ export interface DashboardData {
   summary: DashboardMetrics;
   usage: UsageSummary;
   recent_projects: Project[];
+  /** Video editor projects (layouts saved to the account), newest first; missing on older servers. */
+  recent_video_projects?: OnlineProject[];
 }
 
 export interface UploadedMedia {

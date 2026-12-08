@@ -87,4 +87,15 @@ describe('Video editor projects', () => {
 
     expect(pairs.map((p) => [p.item.id, p.file.name])).toEqual([['m-vid', 'TRIP.mp4'], ['m-logo', 'logo.png'], ['m-song', 'other-song.mp3']]);
   });
+
+  it('opens a project saved online without fonts, zoom or snap (older saves)', async () => {
+    const backend = memoryBackend();
+    const autosave = createAutosave(backend, { blobOf, delayMs: 0 });
+    const old = { uuid: 'u-old', name: 'Old one', aspect: '9:16' as const, duration: 0, clip_count: 0, thumb: null, created_at: null, updated_at: null, data: { version: 1, tracks: [], clips: [], media: [] } };
+    const project = toSavedProject(old as unknown as Parameters<typeof toSavedProject>[0]);
+    expect(project).toMatchObject({ fonts: [], zoom: 60, snap: true, projectUuid: 'u-old' });
+    await autosave.load(project, new Map());
+    expect(store().name).toBe('Old one');
+    expect(store().projectUuid).toBe('u-old');
+  });
 });
