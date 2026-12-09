@@ -1,6 +1,8 @@
 import { captionService } from '../../services/captionService';
 import { projectService } from '../../services/projectService';
-import { deserializeCaptions } from '../editor/services/serialization';
+import { deserializeCaptions, deserializeEditorSettings } from '../editor/services/serialization';
+import { resolveStyle } from '../editor/utils/captionStyle';
+import { textPatchOf } from './subtitleLook';
 import { PEAKS_PER_SECOND, computePeaks } from './audio';
 import { readMediaFile } from './importMedia';
 import type { AspectRatio } from './model';
@@ -41,19 +43,21 @@ export async function fetchCaptionProject(
 
   onProgress({ phase: 'downloading', fraction: 0 });
   const file = await projectService.downloadSource(uuid, (loaded, total) => onProgress({ phase: 'downloading', fraction: total ? loaded / total : null }), signal);
+  // The studio's caption style comes along (each caption's own changes too), so it looks the same here.
+  const { style } = deserializeEditorSettings((project.settings ?? {}) as Record<string, unknown>);
   const lines: SubtitleLine[] = deserializeCaptions(captionRes.captions ?? []).map((c) => ({
     start: c.start,
     end: c.end,
     text: c.text,
     words: c.words?.map((w) => ({ word: w.text, start: w.start, end: w.end })),
+    style: textPatchOf(resolveStyle(style, c.styleOverride)),
   }));
   return { name: project.name, file, width: project.width ?? undefined, height: project.height ?? undefined, lines };
 }
 
 /**
  * Puts a downloaded caption project into the (empty) editor: its video on the main track and its
- * captions, with word timings, on a subtitles track. Caption styles stay in the studio: the editor's
- * own subtitle styles apply here.
+ * captions, with word timings and the studio's caption style, on a subtitles track.
  */
 export async function placeCaptionProject(data: CaptionProjectForEditor): Promise<void> {
   const item = await readMediaFile(data.file);

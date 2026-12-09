@@ -303,7 +303,7 @@
 }
 .ve-modal-head { display: flex; align-items: center; justify-content: space-between; }
 .ve-modal-head h2 { margin: 0; font-size: 1.1rem; }
-.ve-quality { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; padding: 0; border: 0; }
+.ve-quality { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; }
 .ve-quality legend { margin-bottom: 8px; font-size: 0.8rem; color: var(--ve-muted); }
 .ve-quality label {
   display: flex; flex-direction: column; gap: 2px; padding: 10px; border: 1px solid var(--ve-line); border-radius: 12px; cursor: pointer;
@@ -829,3 +829,125 @@ button.ve-cloud { border: 0; background: none; font: inherit; cursor: pointer; }
 @keyframes ve-fx-blur-out { from, 15% { filter: none; } 85%, to { filter: blur(8px); } }
 @keyframes ve-fx-blur-in { from, 15% { filter: blur(8px); opacity: 0; } 85%, to { filter: none; opacity: 1; } }
 @keyframes ve-fx-spin-in { from, 15% { transform: rotate(-180deg) scale(0.05); opacity: 0; } 85%, to { transform: none; opacity: 1; } }
+
+/* Subtitles panel: tabs, lines, Caption Studio styles */
+.ve-sub-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; border: 1px solid var(--ve-line); border-radius: 10px; background: var(--editor-bg); }
+.ve-sub-tabs button {
+  padding: 6px 4px; border: 0; border-radius: 7px; background: none; color: var(--ve-muted);
+  font: inherit; font-size: 0.75rem; font-weight: 600; cursor: pointer;
+}
+.ve-sub-tabs button:hover { color: var(--editor-text); }
+.ve-sub-tabs button.is-on { background: var(--ve-accent); color: #fff; }
+.ve-sub-tabpanel { display: flex; flex-direction: column; gap: 12px; }
+.ve-sub-search {
+  display: flex; align-items: center; gap: 6px; padding: 0 6px 0 8px; border: 1px solid var(--ve-line); border-radius: 8px;
+  background: var(--editor-bg); color: var(--ve-muted);
+}
+.ve-sub-search:focus-within { border-color: var(--ve-accent); }
+.ve-sub-search input { flex: 1; min-width: 0; height: 30px; border: 0; background: none; color: var(--editor-text); font: inherit; font-size: 0.8rem; outline: none; }
+.ve-sub-search .ve-icon-btn { width: 22px; height: 22px; }
+.ve-sub-warn { display: inline-flex; flex: none; color: #fbbf24; }
+.ve-sub-actions { display: inline-flex; flex: none; gap: 0; }
+.ve-sub-actions .ve-icon-btn { width: 24px; height: 24px; }
+.ve-sub-actions .ve-icon-btn:disabled { opacity: 0.35; cursor: default; }
+.ve-sub-timing { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; border-top: 1px dashed var(--ve-line); }
+.ve-sub-timing-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 6px; font-size: 0.72rem; color: var(--ve-muted); }
+.ve-sub-timing-row .ve-icon-btn { width: 26px; height: 26px; }
+.ve-time-input { height: 28px; padding: 0 8px; font-size: 0.76rem; font-variant-numeric: tabular-nums; }
+.ve-chips.is-tight { flex-wrap: nowrap; gap: 4px; }
+.ve-chips.is-tight button { padding: 3px 7px; font-size: 0.7rem; }
+.ve-chips .ve-pro-badge { margin-left: 4px; }
+.ve-field-row.is-wrap { gap: 8px 12px; }
+.ve-field-row > .ve-input { flex: 1; min-width: 0; }
+.ve-link-btn {
+  display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none;
+  color: var(--ve-accent); font: inherit; font-size: 0.76rem; cursor: pointer;
+}
+.ve-link-btn:hover:not(:disabled) { text-decoration: underline; }
+.ve-link-btn:disabled { opacity: 0.45; cursor: default; }
+.ve-studio-link { margin-top: 4px; }
+.ve-sub-note { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+
+/* Behind the person */
+.ve-behind {
+  display: flex; align-items: flex-start; gap: 8px; padding: 10px; border: 1px solid var(--ve-line); border-radius: 10px;
+  background: var(--editor-bg); font-size: 0.8rem; cursor: pointer;
+}
+.ve-behind input { margin-top: 2px; }
+.ve-behind small { display: block; margin-top: 2px; color: var(--ve-muted); font-size: 0.72rem; line-height: 1.4; }
+
+/* Preset tiles: Caption Studio's caption box, drawn small */
+.ve-preset { position: relative; min-width: 0; }
+.ve-preset .ve-tile { width: 100%; }
+.ve-preset .ve-tile-label { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ve-preset.is-on .ve-tile-art { border-color: var(--ve-accent); box-shadow: 0 0 0 2px var(--ve-accent); }
+.ve-preset.is-on .ve-tile-label { color: var(--editor-text); }
+.ve-preset-delete { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; background: rgba(0, 0, 0, 0.6); }
+.ve-preset-delete:hover { color: #f87171; }
+.ve-tile-art.ve-preset-art { padding: 6px; overflow: hidden; background: linear-gradient(160deg, #3b3355, #111018); }
+.ve-tile-art.ve-preset-art > * { max-width: 100%; }
+.ve-preset-art .cap-box { display: block; max-width: 100%; white-space: pre-wrap; overflow-wrap: break-word; box-decoration-break: clone; -webkit-box-decoration-break: clone; font-synthesis: style; }
+.ve-preset-art .cap-text { position: relative; display: block; }
+.ve-preset-art .cap-layer-stroke { display: block; }
+.ve-preset-art .cap-text.has-stroke .cap-layer-stroke { color: var(--cap-stroke-color); -webkit-text-stroke: var(--cap-stroke-width) var(--cap-stroke-color); }
+.ve-preset-art .cap-text.has-stroke .cap-layer-stroke .cap-word { color: var(--cap-stroke-color); }
+.ve-preset-art .cap-layer-fill { position: absolute; inset: 0; display: block; text-shadow: none; }
+.ve-preset-art .cap-word { display: inline; border-radius: 0.18em; }
+.ve-preset-art .cap-word.is-key { font-size: calc(var(--cap-key-scale, 1) * 1em); }
+.ve-preset-art .cap-layer-fill .cap-word.is-key { color: var(--cap-key-color); }
+
+/* Style controls */
+.ve-colour { font-size: 0.76rem; color: var(--editor-text); }
+.ve-colour input[type='color'] { width: 28px; height: 24px; padding: 0; border: 1px solid var(--ve-line); border-radius: 6px; background: none; cursor: pointer; }
+.ve-motion-list button { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 6px; text-align: left; }
+.ve-motion-list button b { font-size: 0.8rem; color: var(--editor-text); }
+.ve-motion-list button small { width: 100%; color: var(--ve-muted); font-size: 0.7rem; }
+
+/* Import dialog */
+.ve-modal.ve-sub-import { width: min(620px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; gap: 14px; }
+.ve-sub-step { display: flex; flex-direction: column; gap: 8px; }
+.ve-sub-step-head { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
+.ve-sub-step-head strong { flex: 1; min-width: 0; }
+.ve-sub-step-num {
+  display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--ve-accent); color: #fff; font-size: 0.7rem; font-weight: 700;
+}
+.ve-sub-import .ve-field.is-inline { align-items: flex-start; line-height: 1.4; }
+.ve-sub-import .ve-field.is-inline input { margin-top: 2px; }
+.ve-sub-import .ve-field b { float: none; }
+.ve-sub-preview { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--ve-line); border-radius: 10px; background: var(--editor-bg); font-size: 0.78rem; }
+.ve-sub-preview ol { display: flex; flex-direction: column; gap: 3px; max-height: 180px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.ve-sub-preview li { display: flex; gap: 8px; min-width: 0; }
+.ve-sub-preview li .ve-sub-time { flex: none; padding: 0; background: none; cursor: default; }
+.ve-sub-preview li span:last-child { min-width: 0; overflow-wrap: anywhere; }
+
+/* Export: Pro subtitle styles on a Free plan */
+.ve-pro-block { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid rgba(251, 191, 36, 0.45); border-radius: 12px; background: rgba(251, 191, 36, 0.08); font-size: 0.8rem; line-height: 1.45; }
+.ve-pro-block p { display: flex; gap: 8px; margin: 0; }
+.ve-pro-block p svg { flex: none; margin-top: 2px; color: #fbbf24; }
+.ve-pro-block a { color: var(--ve-accent); font-weight: 600; }
+
+/* Subtitles panel: caption details, stats and list meta (Caption Studio parity). */
+.ve-tile-desc { display: block; font-size: 0.68rem; line-height: 1.3; color: var(--ve-muted); }
+.ve-sub-override {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 6px 8px;
+  border: 1px solid var(--ve-line); border-radius: 8px; font-size: 0.74rem; color: var(--ve-muted);
+}
+.ve-sub-details { display: grid; gap: 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--ve-line); }
+.ve-sub-stats { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.72rem; color: var(--ve-muted); font-variant-numeric: tabular-nums; }
+.ve-sub-stats .is-warn { color: #f59e0b; font-weight: 700; }
+.ve-sub-original { display: grid; gap: 4px; padding: 8px; border-radius: 8px; background: var(--ve-hover); }
+.ve-sub-original p { margin: 0; font-size: 0.8rem; white-space: pre-wrap; }
+.ve-sub-original .ve-panel-hint { font-size: 0.72rem; }
+.ve-sub-original button { justify-self: start; }
+.ve-sub-original-label { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ve-muted); }
+.ve-sub-lang { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.75rem; }
+.ve-sub-lang > span:first-child { color: var(--ve-muted); min-width: 56px; }
+.ve-sub-lang-tag {
+  display: inline-block; padding: 0 5px; border: 1px solid var(--ve-line); border-radius: 4px;
+  font-size: 0.62rem; font-weight: 700; line-height: 1.5; color: var(--ve-muted); text-transform: uppercase;
+}
+.ve-sub-nav { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.72rem; color: var(--ve-muted); }
+.ve-sub-meta { margin: 4px 0; font-size: 0.72rem; color: var(--ve-muted); }
+.ve-sub-empty { display: grid; gap: 8px; padding: 12px; border: 1px dashed var(--ve-line); border-radius: 10px; text-align: center; }
+.ve-sub-empty .ve-field-row { justify-content: center; }

@@ -3,6 +3,7 @@ import { keyedSource } from './chroma';
 import { filterCss } from './filters';
 import { traceShape } from './shapes';
 import { drawBehindSubject } from '../../utils/subjectMask';
+import { drawLookText } from './captionCanvas';
 import {
   STABILIZE_ZOOM, clipEnd, fadeLevel, fontCss, joinLength, joinPartner, sourceTime, spokenWordIndex, transformAt, type AspectRatio, type Clip, type Fill, type ShapeStyle, type Track, type Transform, type Transition,
 } from './model';
@@ -309,6 +310,13 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
 function drawText(ctx: CanvasRenderingContext2D, clip: Clip, tf: Transform, t: number, w: number, h: number, px: number, extraFilter: string) {
   const style = clip.style;
   if (!style || !clip.text) return;
+  if (style.look) {
+    // Styled like Caption Studio.
+    if (extraFilter) ctx.filter = extraFilter;
+    const box = drawLookText(ctx, clip, style, style.look, tf, t, w, h, px);
+    if (box) record({ clipId: clip.id, ...box, scale: tf.scale, rotation: (tf.rotation * Math.PI) / 180 });
+    return;
+  }
   const size = style.fontSize * px;
   const progress = clamp01((t - clip.start) / TEXT_ANIM_SECONDS);
   let text = clip.text;

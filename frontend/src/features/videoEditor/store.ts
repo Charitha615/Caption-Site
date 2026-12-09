@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { forgetDecodedAudio } from './ai/timelineAudio';
 import { forgetFilmstrip } from './filmstrip';
 import { forgetCustomFonts, type CustomFont } from './customFonts';
+import { detectLanguage, findSplitOffset } from '../editor/utils/unicode';
+import { lookFromLegacy } from './subtitleLook';
 import {
   DEFAULT_CHROMA, DEFAULT_FILTER, DEFAULT_TEXT_STYLE, DEFAULT_TRANSFORM, IMAGE_DEFAULT_DURATION, KEY_EPSILON, MIN_CLIP_DURATION,
   NO_TRANSITION, TEXT_DEFAULT_DURATION, DEFAULT_JOIN,
@@ -17,10 +19,28 @@ export interface SubtitleLine {
   end: number;
   text: string;
   words?: { word: string; start: number; end: number }[];
+  /** This line's own style, over the track's (kept when lines are put back, e.g. "keep and add"). */
+  style?: Partial<TextStyle>;
+  language?: Clip['language'];
+  /** The text as first imported or transcribed (for "Restore original"). */
+  original?: Clip['original'];
 }
 
+/** A style change: the same for every line, or worked out from each line's own style. */
+export type StylePatch = Partial<TextStyle> | ((style: TextStyle) => Partial<TextStyle>);
+const restyle = (style: TextStyle, patch: StylePatch): TextStyle => ({ ...style, ...(typeof patch === 'function' ? patch(style) : patch) });
+
+/** Shortest subtitle line the line tools make, and the length of a new one. */
+const MIN_SUBTITLE = 0.2;
+const DEFAULT_SUBTITLE = 2;
+
+/**
+ * New subtitles: white with a black outline at the bottom centre, drawn with Caption Studio's look
+ * (so every style control works on them, as in the studio). The older fields stay for older code.
+ */
 export const SUBTITLE_STYLE: Partial<TextStyle> = {
-  fontSize: 58, y: 0.84, outline: true, bold: true, animation: 'none', captionMode: 'line', highlight: '#facc15',
+  fontSize: 58, x: 0.5, y: 0.92, anchor: 'bottom-center', align: 'center', outline: true, bold: true, animation: 'none', captionMode: 'line', highlight: '#facc15',
+  look: lookFromLegacy({ ...DEFAULT_TEXT_STYLE, color: '#ffffff', outline: true, bold: true, animation: 'none', highlight: '#facc15' }),
 };
 
 /** The part of the state that undo / redo restores. */
@@ -41,6 +61,7 @@ const defaultTracks = (): Track[] => [
 
 export interface ClipPatch {
   text?: string;
+  language?: Clip['language'];
   volume?: number;
   speed?: number;
   fadeIn?: number;
@@ -157,8 +178,25 @@ export interface VideoEditorState extends Snapshot {
    * when given; otherwise uses a new track (hiding other subtitle tracks). Returns the track id.
    */
   setSubtitles: (lines: SubtitleLine[], opts?: { name?: string; style?: Partial<TextStyle>; replaceTrackId?: string }) => string;
-  /** Restyles every clip on a subtitles track (all subtitle tracks when no id is given). */
-  styleSubtitles: (style: Partial<TextStyle>, trackId?: string) => void;
+  /**
+   * Restyles every clip on a subtitles track (all subtitle tracks when no id is given). Calls with the
+   * same `mergeKey` close together (a slider drag) share one undo step.
+   */
+  styleSubtitles: (style: StylePatch, trackId?: string, mergeKey?: string) => void;
+  /** Restyles some subtitle lines only (see `styleSubtitles` for `mergeKey`). */
+  styleLines: (ids: string[], style: StylePatch, mergeKey?: string) => void;
+  /** A new empty-ish subtitle line at `at` on a subtitles track, in the gap there (styled like its lines). Returns its id. */
+  addSubtitleLine: (trackId: string, at: number, text?: string) => string | null;
+  /** Splits a subtitle line at `at`, sharing its text (and word timings) between the two parts. */
+  splitSubtitleLine: (id: string, at: number) => void;
+  /** Joins a subtitle line with the next one on its track. */
+  mergeSubtitleWithNext: (id: string) => void;
+  /** A copy of a subtitle line right after it, in the gap before the next line. Returns false when there is no room. */
+  duplicateSubtitleLine: (id: string) => boolean;
+  /** Sets a subtitle line's start and end, kept between its neighbours on the track. */
+  setSubtitleTiming: (id: string, start: number, end: number) => void;
+  /** Moves a subtitle line earlier or later (by seconds), within the gaps around it. */
+  nudgeSubtitleLine: (id: string, by: number) => void;
   /** Cuts these time ranges out of every track and closes the gaps (silence removal, keeping highlights). */
   removeRanges: (ranges: [number, number][]) => void;
   /** Points a clip at another media item with the same timing (e.g. a cleaned-up recording), optionally from a new in-point. */
@@ -310,6 +348,14 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
   const snapshot = (): Snapshot => ({ tracks: get().tracks, clips: get().clips });
   const record = () => set((s) => ({ past: [...s.past, snapshot()].slice(-HISTORY_LIMIT), future: [] }));
   let lastEdit = { id: '', at: 0 };
+  /** One undo step for a run of changes with the same key close together (none: always a new step). */
+  const recordMerged = (key?: string) => {
+    const now = Date.now();
+    if (!key || lastEdit.id !== key || now - lastEdit.at > EDIT_MERGE_MS) record();
+    lastEdit = key ? { id: key, at: now } : { id: '', at: 0 };
+  };
+  /** The lines of a track, in time order. */
+  const trackLines = (trackId: string) => get().clips.filter((c) => c.trackId === trackId).sort((a, b) => a.start - b.start);
   /** The selected clips that still exist. */
   const selectedClipIds = () => {
     const { selectedIds, selectedId, clips } = get();
@@ -700,7 +746,9 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
             start: l.start,
             duration: end - l.start,
             text: l.text.trim(),
-            style: { ...style },
+            language: l.language ?? detectLanguage(l.text),
+            original: l.original,
+            style: { ...style, ...l.style },
             words: l.words?.map((w) => ({ text: w.word, t: Math.max(0, w.start - l.start), e: Math.max(0, w.end - l.start) })),
           });
         });
@@ -708,12 +756,136 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
       return id;
     },
 
-    styleSubtitles: (style, trackId) => {
+    styleSubtitles: (style, trackId, mergeKey) => {
       const ids = new Set(get().tracks.filter((t) => t.subtitles && (!trackId || t.id === trackId)).map((t) => t.id));
       if (!get().clips.some((c) => ids.has(c.trackId))) return;
+      recordMerged(mergeKey ? `style:${trackId ?? '*'}:${mergeKey}` : undefined);
+      set((s) => ({ clips: s.clips.map((c) => (ids.has(c.trackId) && c.style ? { ...c, style: restyle(c.style, style) } : c)) }));
+    },
+
+    styleLines: (lineIds, style, mergeKey) => {
+      const wanted = new Set(lineIds);
+      if (!get().clips.some((c) => wanted.has(c.id))) return;
+      recordMerged(mergeKey ? `lines:${lineIds.join(',')}:${mergeKey}` : undefined);
+      set((s) => ({ clips: s.clips.map((c) => (wanted.has(c.id) && c.style ? { ...c, style: restyle(c.style, style) } : c)) }));
+    },
+
+    addSubtitleLine: (trackId, at, text = 'New line') => {
+      const lines = trackLines(trackId);
+      const start = Math.max(0, at);
+      if (lines.some((c) => start >= c.start && start < clipEnd(c) - MIN_CLIP_DURATION)) return null;
+      const next = lines.find((c) => c.start >= start);
+      const room = (next ? next.start : Infinity) - start;
+      if (room < MIN_SUBTITLE) return null;
+      const near = lines.filter((c) => c.start <= start).at(-1) ?? next;
       record();
       lastEdit = { id: '', at: 0 };
-      set((s) => ({ clips: s.clips.map((c) => (ids.has(c.trackId) && c.style ? { ...c, style: { ...c.style, ...style } } : c)) }));
+      const clip = newClip({
+        trackId,
+        kind: 'text',
+        start,
+        duration: Math.min(DEFAULT_SUBTITLE, room),
+        text,
+        language: detectLanguage(text),
+        style: { ...(near?.style ?? { ...DEFAULT_TEXT_STYLE, ...SUBTITLE_STYLE }), animation: near?.style?.animation ?? 'none' },
+      });
+      set((s) => ({ clips: [...s.clips, clip], selectedId: clip.id }));
+      return clip.id;
+    },
+
+    splitSubtitleLine: (id, at) => {
+      const c = get().clips.find((x) => x.id === id);
+      if (!c || at <= c.start + MIN_SUBTITLE / 2 || at >= clipEnd(c) - MIN_SUBTITLE / 2) return;
+      const first = at - c.start;
+      const text = c.text ?? '';
+      // Split the words where the spoken ones change sides; without word timings, by the time share.
+      let left = text;
+      let right = '';
+      const words = text.split(/\s+/).filter(Boolean);
+      if (c.words && c.words.length === words.length && words.length > 1) {
+        const n = Math.min(words.length - 1, Math.max(1, c.words.filter((w) => w.t < first).length));
+        left = words.slice(0, n).join(' ');
+        right = words.slice(n).join(' ');
+      } else {
+        const cut = findSplitOffset(text, first / c.duration);
+        if (cut !== null) {
+          left = text.slice(0, cut).trim();
+          right = text.slice(cut).trim();
+        }
+      }
+      record();
+      lastEdit = { id: '', at: 0 };
+      // The original belonged to the whole line: it no longer fits either part.
+      const a: Clip = { ...c, duration: first, text: left || text, original: undefined, words: c.words?.filter((w) => w.t < first) };
+      const b: Clip = {
+        ...c,
+        id: uid('clip'),
+        start: at,
+        duration: c.duration - first,
+        text: right || text,
+        original: undefined,
+        words: shiftWords(c.words?.filter((w) => w.t >= first), first),
+      };
+      set((s) => ({ clips: s.clips.flatMap((x) => (x.id === id ? [a, b] : [x])), selectedId: b.id }));
+    },
+
+    mergeSubtitleWithNext: (id) => {
+      const c = get().clips.find((x) => x.id === id);
+      if (!c) return;
+      const next = trackLines(c.trackId).find((x) => x.start >= clipEnd(c) - 1e-6 && x.id !== id);
+      if (!next) return;
+      record();
+      lastEdit = { id: '', at: 0 };
+      const end = clipEnd(next);
+      const joined: Clip = {
+        ...c,
+        duration: end - c.start,
+        text: [c.text, next.text].filter((x) => x?.trim()).join(' '),
+        original: undefined,
+        // Word timings join too when both lines have them.
+        words: c.words && next.words ? [...c.words, ...next.words.map((w) => ({ ...w, t: w.t + next.start - c.start, e: w.e + next.start - c.start }))] : undefined,
+      };
+      set((s) => ({ clips: s.clips.filter((x) => x.id !== next.id).map((x) => (x.id === id ? joined : x)), selectedId: id }));
+    },
+
+    duplicateSubtitleLine: (id) => {
+      const c = get().clips.find((x) => x.id === id);
+      if (!c) return false;
+      const start = clipEnd(c);
+      const next = trackLines(c.trackId).find((x) => x.start >= start - 1e-6 && x.id !== id);
+      const room = (next ? next.start : Infinity) - start;
+      if (room < MIN_SUBTITLE) return false;
+      record();
+      lastEdit = { id: '', at: 0 };
+      const copy: Clip = { ...c, id: uid('clip'), start, duration: Math.min(c.duration, room) };
+      set((s) => ({ clips: [...s.clips, copy], selectedId: copy.id }));
+      return true;
+    },
+
+    setSubtitleTiming: (id, start, end) => {
+      const c = get().clips.find((x) => x.id === id);
+      if (!c) return;
+      const lines = trackLines(c.trackId).filter((x) => x.id !== id);
+      const prevEnd = Math.max(0, ...lines.filter((x) => x.start < c.start).map(clipEnd));
+      const nextStart = Math.min(Infinity, ...lines.filter((x) => x.start >= c.start).map((x) => x.start));
+      const s0 = Math.min(Math.max(prevEnd, start), nextStart - MIN_SUBTITLE);
+      const e0 = Math.max(s0 + MIN_SUBTITLE, Math.min(nextStart, end));
+      if (Math.abs(s0 - c.start) < 1e-6 && Math.abs(e0 - clipEnd(c)) < 1e-6) return;
+      recordMerged(`timing:${id}`);
+      // Spoken words stay on the same moments of the sound.
+      set((s) => ({ clips: s.clips.map((x) => (x.id === id ? { ...x, start: s0, duration: e0 - s0, words: shiftWords(x.words, s0 - x.start) } : x)) }));
+    },
+
+    nudgeSubtitleLine: (id, by) => {
+      const c = get().clips.find((x) => x.id === id);
+      if (!c) return;
+      const lines = trackLines(c.trackId).filter((x) => x.id !== id);
+      const prevEnd = Math.max(0, ...lines.filter((x) => x.start < c.start).map(clipEnd));
+      const nextStart = Math.min(Infinity, ...lines.filter((x) => x.start >= c.start).map((x) => x.start));
+      const start = Math.min(Math.max(prevEnd, c.start + by), nextStart - c.duration);
+      if (start < prevEnd - 1e-6 || Math.abs(start - c.start) < 1e-6) return;
+      recordMerged(`nudge:${id}`);
+      set((s) => ({ clips: s.clips.map((x) => (x.id === id ? { ...x, start } : x)) }));
     },
 
     removeRanges: (input) => {

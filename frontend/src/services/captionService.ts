@@ -49,6 +49,23 @@ export const captionService = {
     return res.data.data;
   },
 
+  /**
+   * Line up a script with speech timings the video editor already has (from its AI subtitles), with
+   * the same matching as `alignScript`. Times are timeline seconds.
+   */
+  async alignScriptToSpeech(
+    text: string,
+    speech: Array<{ word: string; start: number; end: number }>,
+    opts: { englishWords: boolean; duration?: number; language?: 'si' | 'en' | 'mixed' },
+  ): Promise<AlignResult> {
+    const res = await apiClient.post<ApiResponse<AlignResult>>(
+      '/video-editor/align-script',
+      { text, speech, english_words: opts.englishWords, duration: opts.duration, language: opts.language },
+      { silent: true, timeout: 120_000 }
+    );
+    return res.data.data;
+  },
+
   async getCaptions(projectUuid: string): Promise<{ captions: Caption[]; count: number }> {
     const res = await apiClient.get<ApiResponse<{ captions: Caption[]; count: number }>>(
       `/projects/${projectUuid}/captions`

@@ -210,6 +210,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/voices', [VideoEditorAiController::class, 'voices']);
     });
 
+    // Video editor: match a script to the timeline's speech (same matching as Caption Studio; no AI minutes).
+    Route::post('/video-editor/align-script', [VideoEditorAiController::class, 'alignScript'])->middleware('throttle:exports');
+
     // Video editor: download media from a TikTok or direct link (returned as a file, not stored).
     Route::post('/video-editor/import-link', [VideoEditorImportController::class, 'link'])->middleware('throttle:uploads');
 

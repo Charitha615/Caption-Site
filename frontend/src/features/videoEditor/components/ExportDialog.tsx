@@ -8,6 +8,8 @@ import { totalDuration, useVideoEditorStore } from '../store';
 import { Link } from 'react-router-dom';
 import { usePlan } from '../../../hooks/usePlan';
 import { BRAND } from '../../../config/brand';
+import { needsPro, proFeaturesOf, withoutPro } from '../subtitleLook';
+import { openSubtitles } from './subtitles/shared';
 
 type Phase =
   | { kind: 'setup' }
@@ -18,7 +20,9 @@ type Phase =
 const QUALITIES: { value: ExportQuality; label: string; hint: string }[] = [
   { value: 480, label: '480p', hint: 'Small file, quick to share' },
   { value: 720, label: '720p', hint: 'Good for social media' },
-  { value: 1080, label: '1080p', hint: 'Full HD, best quality' },
+  { value: 1080, label: '1080p', hint: 'Full HD' },
+  { value: 1440, label: '2K', hint: '1440p, Pro' },
+  { value: 2160, label: '4K', hint: '2160p, Pro · slow to record' },
 ];
 
 const sizeLabel = (bytes: number) => (bytes > 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.round(bytes / 1e3)} KB`);
@@ -30,9 +34,18 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   const format = useMemo(() => pickExportFormat(), []);
   const plan = usePlan();
   const proOnly = (q: ExportQuality) => plan.known && q > plan.features.max_export_height;
+  // Pro subtitle styles (karaoke, word box, behind the person …): the same rule as Caption Studio.
+  const tracks = useVideoEditorStore((s) => s.tracks);
+  const clips = useVideoEditorStore((s) => s.clips);
+  const proClips = useMemo(() => {
+    const hidden = new Set(tracks.filter((t) => t.hidden).map((t) => t.id));
+    return clips.filter((c) => c.kind === 'text' && !hidden.has(c.trackId) && needsPro(c.style));
+  }, [tracks, clips]);
+  const proBlocked = plan.known && !plan.features.premium_styles && proClips.length > 0;
+  const proNames = [...new Set(proClips.flatMap((c) => proFeaturesOf(c.style)))];
   const [chosen, setQuality] = useState<ExportQuality>(1080);
   // Free plan: 720p at most (once the plan is known).
-  const quality: ExportQuality = proOnly(chosen) ? 720 : chosen;
+  const quality: ExportQuality = proOnly(chosen) ? ([...QUALITIES].reverse().find((q) => !proOnly(q.value))?.value ?? 480) : chosen;
   const [phase, setPhase] = useState<Phase>({ kind: 'setup' });
   const abortRef = useRef<AbortController | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -46,7 +59,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   }, []);
 
   const start = async () => {
-    if (!format) return;
+    if (!format || proBlocked) return;
     const s = useVideoEditorStore.getState();
     s.setPlaying(false);
     const controller = new AbortController();
@@ -129,16 +142,42 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
             </dl>
             {plan.known && plan.features.watermark && (
               <p className="ve-panel-hint ve-pro-note">
-                Free exports are up to 720p with a small {BRAND.titleName} mark in the corner. <Link to="/billing">Pro</Link> exports Full HD without it.
+                Free exports are up to 720p with a small {BRAND.titleName} mark in the corner. <Link to="/billing">Pro</Link> exports Full HD, 2K and 4K without it.
               </p>
             )}
             <p className="ve-panel-hint">
               The video is recorded as it plays, so this takes about {formatTime(total, false)}. Keep this tab open and in front until it finishes.
             </p>
+            {proBlocked && (
+              <div className="ve-pro-block" role="alert">
+                <p>
+                  <AlertTriangle size={16} aria-hidden="true" />{' '}
+                  <span>
+                    <strong>{proClips.length === 1 ? 'One line uses' : `${proClips.length} lines use`} Pro styles</strong>
+                    {proNames.length > 0 && <>: {proNames.join(', ')}</>}. <Link to="/billing">Upgrade to Pro</Link> to export them, or switch to free versions.
+                  </span>
+                </p>
+                <div className="ve-field-row is-wrap">
+                  <button type="button" className="ve-secondary-btn is-sm" onClick={() => useVideoEditorStore.getState().styleLines(proClips.map((c) => c.id), (st) => withoutPro(st))}>
+                    Use free styles
+                  </button>
+                  <button
+                    type="button"
+                    className="ve-secondary-btn is-sm"
+                    onClick={() => {
+                      openSubtitles('style');
+                      close();
+                    }}
+                  >
+                    Change styles
+                  </button>
+                </div>
+              </div>
+            )}
             {phase.kind === 'error' && <p className="ve-modal-error" role="alert"><AlertTriangle size={16} aria-hidden="true" /> {phase.message}</p>}
             <div className="ve-modal-actions">
               <button type="button" className="ve-secondary-btn" onClick={close}>Cancel</button>
-              <button type="button" className="ve-export" onClick={() => void start()} disabled={total === 0}>
+              <button type="button" className="ve-export" onClick={() => void start()} disabled={total === 0 || proBlocked} title={proBlocked ? 'Some subtitles use Pro styles' : undefined}>
                 <Download size={16} aria-hidden="true" /> Export {QUALITIES.find((q) => q.value === quality)?.label}
               </button>
             </div>

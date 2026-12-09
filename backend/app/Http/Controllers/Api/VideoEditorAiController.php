@@ -11,6 +11,9 @@ use App\Services\AI\AIProviderFactory;
 use App\Services\AI\GeminiSpeechSynthesizer;
 use App\Services\AI\SpeechPartTranscriber;
 use App\Services\AI\SpeechSynthesizerInterface;
+use App\Services\Caption\EnglishWords;
+use App\Services\Caption\ScriptAligner;
+use App\Services\Caption\SinhalaScriptRepair;
 use App\Services\Usage\UsageService;
 use App\Support\AppLog;
 use App\Support\Wav;
@@ -252,6 +255,63 @@ class VideoEditorAiController extends Controller
     }
 
     /** The voices for AI voice-overs (AI Studio's catalogue, or the built-in list). */
+    /**
+     * Lines a script up with the speech of the editor's timeline, exactly like Caption Studio's
+     * "Match script to speech": the speech timings come from the editor's AI subtitles (the media
+     * stays in the browser), the matching is the studio's ScriptAligner.
+     */
+    public function alignScript(Request $request, ScriptAligner $aligner): JsonResponse
+    {
+        $validated = $request->validate([
+            'text' => ['required', 'string', 'max:30000'],
+            'english_words' => ['sometimes', 'boolean'],
+            'language' => ['sometimes', 'string', Rule::in(['si', 'en', 'mixed'])],
+            'duration' => ['sometimes', 'numeric', 'min:0', 'max:43200'],
+            'speech' => ['required', 'array', 'min:1', 'max:60000'],
+            'speech.*.word' => ['required', 'string', 'max:200'],
+            'speech.*.start' => ['required', 'numeric', 'min:0'],
+            'speech.*.end' => ['required', 'numeric', 'min:0'],
+        ]);
+
+        $speech = collect($validated['speech'])
+            ->filter(fn ($w) => trim((string) $w['word']) !== '' && (float) $w['end'] >= (float) $w['start'])
+            ->map(fn ($w) => ['word' => (string) $w['word'], 'start' => (float) $w['start'], 'end' => (float) $w['end']])
+            ->sortBy('start')
+            ->values()
+            ->all();
+        if ($speech === []) {
+            return $this->errorResponse('There are no speech timings yet. Generate subtitles first, then import your script to match them.', 422, ['code' => ['no_transcript']]);
+        }
+        $language = $validated['language'] ?? 'si';
+
+        // Same steps as the studio: Sinhala letter repair and common English words, then (optional)
+        // English words written in Sinhala letters → English. Best effort; never blocks.
+        $text = app(EnglishWords::class)->apply(app(SinhalaScriptRepair::class)->repair($validated['text']));
+        $englishApplied = false;
+        if ($request->boolean('english_words') && $this->providers->canCaption($request->user())) {
+            $paragraphs = preg_split('/(?<=[.!?\n])\s+/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            $refiner = $this->providers->refinerForUser($request->user());
+            $cleaned = $refiner->refine(array_map(fn ($p) => ['text' => $p, 'language' => 'si'], $paragraphs), $language);
+            $englishApplied = $refiner->model() !== null;
+            $text = implode(' ', $cleaned);
+        }
+
+        $duration = (float) ($validated['duration'] ?? 0) ?: end($speech)['end'];
+        $result = $aligner->align($text, $speech, $duration, $language);
+
+        return $this->successResponse([
+            'captions' => array_map(fn ($seg) => [
+                'start_time' => $seg['start'],
+                'end_time' => $seg['end'],
+                'text' => $seg['text'],
+                'language' => $seg['language'],
+                'words' => array_map(fn ($w) => ['word' => $w['word'], 'start' => $w['start'], 'end' => $w['end']], $seg['words']),
+            ], $result['segments']),
+            'stats' => $result['stats'],
+            'english_applied' => $englishApplied,
+        ], 'Script aligned');
+    }
+
     public function voices(Request $request): JsonResponse
     {
         /** @var User $user */

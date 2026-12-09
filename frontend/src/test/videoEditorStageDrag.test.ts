@@ -80,7 +80,7 @@ describe('dragging on the preview', () => {
     const drag = startStageDrag(first!, store().tracks);
     expect(drag.mode).toBe('subtitles');
     const moved = moveOnStage(store().clips, drag, 0.1, -0.5).filter((c) => c.trackId === trackId);
-    expect(moved.map((c) => [c.style!.x, c.style!.y])).toEqual([[0.6, 0.34], [0.6, 0.34]]);
+    expect(moved.map((c) => [c.style!.x, c.style!.y])).toEqual([[0.6, 0.42], [0.6, 0.42]]);
     expect(moveOnStage(store().clips, drag, 0, 2)[0]!.style!.y).toBe(0.98);
   });
 });

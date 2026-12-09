@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useToastStore } from '../../../stores/toastStore';
 import { analyzeShake } from '../ai/stabilize';
 import {
-  AlignCenter, AlignLeft, AlignRight, ChevronDown, Copy, Diamond, FlipHorizontal2, FlipVertical2, RotateCcw, RotateCw, Trash2,
+  AlignCenter, AlignLeft, AlignRight, Captions, Copy, Diamond, FlipHorizontal2, FlipVertical2, RotateCcw, RotateCw, Trash2,
   Loader2, Unlink2, Vibrate, Volume2, VolumeX, ZoomIn, ZoomOut, X,
 } from 'lucide-react';
 import { FILTER_PRESETS } from '../filters';
@@ -14,39 +14,13 @@ import {
 import { useVideoEditorStore } from '../store';
 import { usePlan } from '../../../hooks/usePlan';
 import { loadSubjectSegmenter } from '../../../utils/subjectMask';
+import { Section, Slider } from './ui';
+import { openSubtitles } from './subtitles/shared';
 
 /** "#rrggbb" part of a "#rrggbb" or "#rrggbbaa" colour (for colour pickers, which take no see-through part). */
 const hexOf = (colour: string) => (/^#[0-9a-f]{6}/i.test(colour) ? colour.slice(0, 7) : '#000000');
 /** The picked colour, keeping the see-through part of the old one. */
 const withAlphaOf = (picked: string, old: string) => (/^#[0-9a-f]{8}$/i.test(old) ? `${picked}${old.slice(7)}` : picked);
-
-function Section({ title, children, defaultOpen = true, onReset }: { title: string; children: React.ReactNode; defaultOpen?: boolean; onReset?: () => void }) {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <section className="ve-section">
-      <div className="ve-section-head">
-        <button type="button" className="ve-section-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          <ChevronDown size={14} aria-hidden="true" className={open ? '' : 'is-closed'} /> {title}
-        </button>
-        {onReset && (
-          <button type="button" className="ve-icon-btn" onClick={onReset} aria-label={`Reset ${title.toLowerCase()}`} title="Reset"><RotateCcw size={13} /></button>
-        )}
-      </div>
-      {open && <div className="ve-section-body">{children}</div>}
-    </section>
-  );
-}
-
-function Slider({ label, value, min, max, step = 1, format, onChange }: {
-  label: string; value: number; min: number; max: number; step?: number; format?: (v: number) => string; onChange: (v: number) => void;
-}) {
-  return (
-    <label className="ve-field">
-      <span>{label} <b>{format ? format(value) : value}</b></span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-    </label>
-  );
-}
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const secs = (v: number) => `${v.toFixed(1)}s`;
@@ -217,6 +191,7 @@ export function Inspector() {
   const clip = useVideoEditorStore((s) => s.clips.find((c) => c.id === s.selectedId));
   const media = useVideoEditorStore((s) => s.media);
   const fonts = useVideoEditorStore((s) => s.fonts);
+  const tracks = useVideoEditorStore((s) => s.tracks);
   const selectedCount = useVideoEditorStore((s) => s.selectedIds.filter((id) => s.clips.some((c) => c.id === id)).length);
   /** Length of the clip that ends where the selected one starts (0 when nothing touches it). */
   const fromDuration = useVideoEditorStore((s) => {
@@ -256,6 +231,7 @@ export function Inspector() {
   };
   const title = clip.kind === 'text' ? 'Text' : clip.kind === 'color' ? clip.label ?? 'Background' : clip.kind === 'shape' ? clip.label ?? 'Shape' : item?.name ?? 'Clip';
   const shape = clip.shape;
+  const isSubtitle = clip.kind === 'text' && tracks.some((t) => t.id === clip.trackId && t.subtitles);
 
   return (
     <aside className="ve-inspector" aria-label="Clip properties">
@@ -278,88 +254,102 @@ export function Inspector() {
             {/* key resets the draft when another clip is selected */}
             <textarea key={clip.id} defaultValue={clip.text} rows={3} onBlur={(e) => e.target.value !== clip.text && set({ text: e.target.value })} />
           </label>
-          <label className="ve-field">
-            <span>Font</span>
-            <select className="ve-select" value={style.font} onChange={(e) => set({ style: { font: e.target.value } })}>
-              {FONTS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
-              {fonts.length > 0 && (
-                <optgroup label="Your fonts">
-                  {fonts.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
-                </optgroup>
-              )}
-            </select>
-          </label>
-          <Slider label="Size" value={style.fontSize} min={20} max={220} onChange={(v) => set({ style: { fontSize: v } })} />
-          <div className="ve-field">
-            <span>Alignment</span>
-            <div className="ve-chips">
-              {ALIGNS.map(({ id, label, Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={(style.align ?? 'center') === id ? 'is-on' : ''}
-                  aria-pressed={(style.align ?? 'center') === id}
-                  aria-label={label}
-                  title={label}
-                  // Aligning also moves the text to that side, which is what people expect from the buttons.
-                  onClick={() => set({ style: { align: id, x: id === 'left' ? 0.06 : id === 'right' ? 0.94 : 0.5 } })}
-                >
-                  <Icon size={14} aria-hidden="true" />
-                </button>
-              ))}
+          {isSubtitle && (
+            <div className="ve-sub-note">
+              <p className="ve-panel-hint">
+                {style.look ? 'A subtitle line, styled like Caption Studio.' : 'A subtitle line.'} Style all lines at once, or just this one, in Subtitles → Style.
+              </p>
+              <button type="button" className="ve-secondary-btn is-sm" onClick={() => openSubtitles('style')}>
+                <Captions size={13} aria-hidden="true" /> Edit subtitle styles
+              </button>
             </div>
-          </div>
-          <Slider label="Left / right" value={style.x ?? 0.5} min={0} max={1} step={0.01} format={pct} onChange={(v) => set({ style: { x: v } })} />
-          <Slider label="Top / bottom" value={style.y} min={0.05} max={0.95} step={0.01} format={pct} onChange={(v) => set({ style: { y: v } })} />
-          <div className="ve-field-row">
-            <label className="ve-field is-inline">
-              <span>Colour</span>
-              <input type="color" value={style.color} onChange={(e) => set({ style: { color: e.target.value } })} />
+          )}
+          {!style.look && (
+            <>
+            <label className="ve-field">
+              <span>Font</span>
+              <select className="ve-select" value={style.font} onChange={(e) => set({ style: { font: e.target.value } })}>
+                {FONTS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+                {fonts.length > 0 && (
+                  <optgroup label="Your fonts">
+                    {fonts.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+                  </optgroup>
+                )}
+              </select>
             </label>
-            <label className="ve-field is-inline">
-              <input type="checkbox" checked={style.bold} onChange={(e) => set({ style: { bold: e.target.checked } })} /> <span>Bold</span>
-            </label>
-            <label className="ve-field is-inline">
-              <input type="checkbox" checked={style.outline} onChange={(e) => set({ style: { outline: e.target.checked } })} /> <span>Outline</span>
-            </label>
-          </div>
-          <label className="ve-field is-inline" title={behindLocked ? 'Part of Pro' : 'Draws this text behind the person in the video'}>
-            <input
-              type="checkbox"
-              checked={!!style.behindSubject}
-              disabled={behindLocked && !style.behindSubject}
-              onChange={(e) => {
-                if (e.target.checked) void loadSubjectSegmenter().catch(() => undefined);
-                set({ style: { behindSubject: e.target.checked } });
-              }}
-            />
-            <span>Behind the person</span>
-            {behindLocked && <span className="ve-pro-badge">Pro</span>}
-          </label>
-          <div className="ve-field-row">
-            <label className="ve-field is-inline">
-              <input type="checkbox" checked={!!style.background} onChange={(e) => set({ style: { background: e.target.checked ? '#000000a6' : null } })} />
-              <span>Background box</span>
-            </label>
-            {style.background && (
+            <Slider label="Size" value={style.fontSize} min={20} max={220} onChange={(v) => set({ style: { fontSize: v } })} />
+            <div className="ve-field">
+              <span>Alignment</span>
+              <div className="ve-chips">
+                {ALIGNS.map(({ id, label, Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={(style.align ?? 'center') === id ? 'is-on' : ''}
+                    aria-pressed={(style.align ?? 'center') === id}
+                    aria-label={label}
+                    title={label}
+                    // Aligning also moves the text to that side, which is what people expect from the buttons.
+                    onClick={() => set({ style: { align: id, x: id === 'left' ? 0.06 : id === 'right' ? 0.94 : 0.5 } })}
+                  >
+                    <Icon size={14} aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            </div>
+            <Slider label="Left / right" value={style.x ?? 0.5} min={0} max={1} step={0.01} format={pct} onChange={(v) => set({ style: { x: v } })} />
+            <Slider label="Top / bottom" value={style.y} min={0.05} max={0.95} step={0.01} format={pct} onChange={(v) => set({ style: { y: v } })} />
+            <div className="ve-field-row">
+              <label className="ve-field is-inline">
+                <span>Colour</span>
+                <input type="color" value={style.color} onChange={(e) => set({ style: { color: e.target.value } })} />
+              </label>
+              <label className="ve-field is-inline">
+                <input type="checkbox" checked={style.bold} onChange={(e) => set({ style: { bold: e.target.checked } })} /> <span>Bold</span>
+              </label>
+              <label className="ve-field is-inline">
+                <input type="checkbox" checked={style.outline} onChange={(e) => set({ style: { outline: e.target.checked } })} /> <span>Outline</span>
+              </label>
+            </div>
+            <label className="ve-field is-inline" title={behindLocked ? 'Part of Pro' : 'Draws this text behind the person in the video'}>
               <input
-                type="color"
-                aria-label="Box colour"
-                value={style.background.slice(0, 7).startsWith('#') ? style.background.slice(0, 7) : '#000000'}
-                onChange={(e) => set({ style: { background: `${e.target.value}d9` } })}
+                type="checkbox"
+                checked={!!style.behindSubject}
+                disabled={behindLocked && !style.behindSubject}
+                onChange={(e) => {
+                  if (e.target.checked) void loadSubjectSegmenter().catch(() => undefined);
+                  set({ style: { behindSubject: e.target.checked } });
+                }}
               />
-            )}
-          </div>
-          <div className="ve-field">
-            <span>Animation</span>
-            <div className="ve-chips">
-              {ANIMATIONS.map((a) => (
-                <button key={a.id} type="button" className={style.animation === a.id ? 'is-on' : ''} aria-pressed={style.animation === a.id} onClick={() => set({ style: { animation: a.id } })}>
-                  {a.label}
-                </button>
-              ))}
+              <span>Behind the person</span>
+              {behindLocked && <span className="ve-pro-badge">Pro</span>}
+            </label>
+            <div className="ve-field-row">
+              <label className="ve-field is-inline">
+                <input type="checkbox" checked={!!style.background} onChange={(e) => set({ style: { background: e.target.checked ? '#000000a6' : null } })} />
+                <span>Background box</span>
+              </label>
+              {style.background && (
+                <input
+                  type="color"
+                  aria-label="Box colour"
+                  value={style.background.slice(0, 7).startsWith('#') ? style.background.slice(0, 7) : '#000000'}
+                  onChange={(e) => set({ style: { background: `${e.target.value}d9` } })}
+                />
+              )}
             </div>
-          </div>
+            <div className="ve-field">
+              <span>Animation</span>
+              <div className="ve-chips">
+                {ANIMATIONS.map((a) => (
+                  <button key={a.id} type="button" className={style.animation === a.id ? 'is-on' : ''} aria-pressed={style.animation === a.id} onClick={() => set({ style: { animation: a.id } })}>
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            </>
+          )}
         </Section>
       )}
 

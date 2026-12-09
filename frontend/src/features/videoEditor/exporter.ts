@@ -1,6 +1,7 @@
 import { voiceChain } from './audio';
 import { clipEnd, fadeLevel, joinLength, sourceTime, type AspectRatio, type Clip, type MediaItem, type Track } from './model';
 import { drawFrame, frameSize, type Scene } from './render';
+import { loadLookFonts } from './captionCanvas';
 import { imageFor } from './sources';
 import { loadSubjectSegmenter } from '../../utils/subjectMask';
 
@@ -10,7 +11,7 @@ import { loadSubjectSegmenter } from '../../utils/subjectMask';
  * video takes about a minute, and the tab has to stay visible (browsers pause hidden tabs).
  */
 
-export type ExportQuality = 480 | 720 | 1080;
+export type ExportQuality = 480 | 720 | 1080 | 1440 | 2160;
 
 export interface ExportFormat {
   mimeType: string;
@@ -33,7 +34,7 @@ export function pickExportFormat(): ExportFormat | null {
   return CANDIDATES.find((c) => MediaRecorder.isTypeSupported(c.mimeType)) ?? null;
 }
 
-const BITRATE: Record<ExportQuality, number> = { 480: 2_500_000, 720: 5_000_000, 1080: 8_000_000 };
+const BITRATE: Record<ExportQuality, number> = { 480: 2_500_000, 720: 5_000_000, 1080: 8_000_000, 1440: 16_000_000, 2160: 35_000_000 };
 
 export interface ExportJob {
   aspect: AspectRatio;
@@ -123,6 +124,9 @@ export async function exportVideo(job: ExportJob): Promise<Blob> {
       throw new Error('Could not load person detection for the “behind the person” text. Try Chrome or Edge, or turn the effect off.');
     });
   }
+
+  // Caption Studio fonts used by subtitles: loaded before the first frame.
+  await loadLookFonts(clips);
 
   const { width, height } = frameSize(aspect, quality);
   const canvas = document.createElement('canvas');

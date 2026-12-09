@@ -85,6 +85,28 @@ class ScriptAlignmentTest extends TestCase
             ->assertJsonPath('errors.code.0', 'no_transcript');
     }
 
+    public function test_video_editor_aligns_a_script_to_the_speech_it_sends(): void
+    {
+        [, $headers] = $this->userWithToken();
+
+        $this->withHeaders($headers)->postJson('/api/video-editor/align-script', ['text' => 'මේ තමයි Toyota Aqua.', 'speech' => $this->speech(), 'duration' => 10])
+            ->assertOk()
+            ->assertJsonPath('data.captions.0.text', 'මේ තමයි Toyota Aqua.')
+            ->assertJsonPath('data.captions.0.start_time', 0)
+            ->assertJsonPath('data.captions.0.words.2.start', 2)
+            ->assertJsonPath('data.stats.matched', 4)
+            ->assertJsonPath('data.english_applied', false);
+
+        $this->withHeaders($headers)->postJson('/api/video-editor/align-script', ['text' => 'මේ තමයි', 'speech' => []])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('speech');
+    }
+
+    public function test_video_editor_alignment_needs_sign_in(): void
+    {
+        $this->postJson('/api/video-editor/align-script', ['text' => 'x', 'speech' => $this->speech()])->assertUnauthorized();
+    }
+
     public function test_corrected_line_keeps_heard_word_times_and_places_added_words_in_gaps(): void
     {
         $speech = [['word' => 'ටොයොටා', 'start' => 10.0, 'end' => 10.5], ['word' => 'අක්වා', 'start' => 10.6, 'end' => 11.0], ['word' => 'කාර්', 'start' => 11.6, 'end' => 12.0]];

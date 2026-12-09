@@ -471,9 +471,9 @@ describe('Subtitle lines: copy and import', () => {
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('00:00:02,500 --> 00:00:04,000\nwrld'));
 
     await user.click(screen.getByRole('button', { name: /^Import$/ }));
-    fireEvent.change(screen.getByLabelText('Subtitles to import'), { target: { value: 'hello\nworld' } });
+    fireEvent.change(screen.getByLabelText('Script or subtitles to import'), { target: { value: 'hello\nworld' } });
     expect(screen.getByLabelText(/Update text only/)).toBeChecked();
-    await user.click(screen.getByRole('button', { name: /Update text/ }));
+    await user.click(screen.getByRole('button', { name: 'Update 2 captions' }));
     const lines = store().clips.filter((c) => c.kind === 'text').sort((a, b) => a.start - b.start);
     expect(lines.map((c) => [c.start, c.text])).toEqual([[0, 'hello'], [2.5, 'world']]);
   });
@@ -483,9 +483,9 @@ describe('Subtitle lines: copy and import', () => {
     render(<MemoryRouter><VideoEditorPage /></MemoryRouter>);
     await user.click(screen.getByRole('button', { name: 'Subtitles' }));
     await user.click(screen.getByRole('button', { name: /Import subtitles/ }));
-    fireEvent.change(screen.getByLabelText('Subtitles to import'), { target: { value: '1\n00:00:01,000 --> 00:00:03,000\nආයුබෝවන්\n\n2\n00:00:04,000 --> 00:00:05,500\nHi' } });
-    expect(screen.getByText(/2 lines with timings from the file/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^Import$/ }));
+    fireEvent.change(screen.getByLabelText('Script or subtitles to import'), { target: { value: '1\n00:00:01,000 --> 00:00:03,000\nආයුබෝවන්\n\n2\n00:00:04,000 --> 00:00:05,500\nHi' } });
+    expect(screen.getByText(/Subtitle file — its own timings will be used/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Import 2 captions' }));
     const lines = store().clips.filter((c) => c.kind === 'text').sort((a, b) => a.start - b.start);
     expect(lines.map((c) => [c.start, c.duration, c.text])).toEqual([[1, 2, 'ආයුබෝවන්'], [4, 1.5, 'Hi']]);
   });

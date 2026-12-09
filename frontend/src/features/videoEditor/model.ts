@@ -1,4 +1,5 @@
 /** Data model of the multi-track video editor (in development). Times are in seconds. */
+import type { AlignMatrix, CaptionLanguage, CaptionStyle } from '../editor/model/types';
 
 export type MediaKind = 'video' | 'audio' | 'image';
 export type TrackKind = 'text' | 'video' | 'audio';
@@ -55,7 +56,22 @@ export interface TextStyle {
   highlight?: string;
   /** Pro: the text is drawn behind the person in the video (see utils/subjectMask). */
   behindSubject?: boolean;
+  /**
+   * Subtitle lines styled like Caption Studio (same presets, templates and effects). When set, it
+   * decides the look; `fontSize`, `x`, `y`, `align` and `behindSubject` above still decide size,
+   * place and depth, so dragging and resizing on the preview keep working.
+   */
+  look?: SubtitleLook;
+  /**
+   * Which point of the caption box sits at (`x`, `y`), as in Caption Studio: e.g. 'bottom-center' puts
+   * the box's bottom middle there. Without it the text's middle sits there (older text and subtitles).
+   * `align` then only aligns the lines inside the box.
+   */
+  anchor?: AlignMatrix;
 }
+
+/** A Caption Studio style without what the video editor keeps in `TextStyle` (size, place, depth). */
+export type SubtitleLook = Omit<CaptionStyle, 'fontSize' | 'positionX' | 'positionY' | 'alignMatrix' | 'textAlign' | 'behindSubject'>;
 
 export type FilterPresetId =
   | 'none' | 'vivid' | 'warm' | 'cool' | 'bw' | 'noir' | 'sepia' | 'vintage' | 'fade' | 'dramatic' | 'cinematic';
@@ -320,6 +336,10 @@ export interface Clip {
   shape?: ShapeStyle;
   /** Shown on the timeline for colour and shape clips. */
   label?: string;
+  /** Subtitle lines: the caption's language (Sinhala, English or mixed), as in Caption Studio. */
+  language?: CaptionLanguage;
+  /** Subtitle lines: the text as first imported (a script) or transcribed (speech), to check and restore. */
+  original?: { text: string; from: 'script' | 'speech' };
   /** Spoken words of a subtitle, in seconds from the clip's start. Dropped when the text is edited. */
   words?: ClipWord[];
   /** Shake correction for a video clip, when it has been stabilized. */

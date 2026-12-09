@@ -23,7 +23,7 @@ import { ElementsPanel, FiltersPanel, TextPanel } from '../../features/videoEdit
 import { EffectsPanel } from '../../features/videoEditor/components/EffectsPanel';
 import { Inspector } from '../../features/videoEditor/components/Inspector';
 import { AudioPanel } from '../../features/videoEditor/components/AudioPanel';
-import { SubtitlesPanel } from '../../features/videoEditor/components/SubtitlesPanel';
+import { OPEN_SUBTITLES, SubtitlesPanel } from '../../features/videoEditor/components/SubtitlesPanel';
 import { AiToolsPanel } from '../../features/videoEditor/components/AiToolsPanel';
 import { KeepAlive } from '../../features/videoEditor/components/KeepAlive';
 import { clearTaskValues, hasRunningTasks, useEditorTasks } from '../../features/videoEditor/tasks';
@@ -488,6 +488,15 @@ function Editor() {
   const [tab, setTab] = useState<Tab>('media');
   /** The side panel can be folded away (tap the open tab again) to give the preview more room on tablets. */
   const [sideOpen, setSideOpen] = useState(true);
+  // "Edit subtitle styles" from the clip properties or the export: shows the Subtitles panel.
+  useEffect(() => {
+    const onOpen = () => {
+      setTab('subtitles');
+      setSideOpen(true);
+    };
+    window.addEventListener(OPEN_SUBTITLES, onOpen);
+    return () => window.removeEventListener(OPEN_SUBTITLES, onOpen);
+  }, []);
   const [exporting, setExporting] = useState(false);
   const snap = useVideoEditorStore((s) => s.snap);
   const name = useVideoEditorStore((s) => s.name);
