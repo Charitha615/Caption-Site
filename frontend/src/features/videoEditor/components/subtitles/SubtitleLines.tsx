@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeftToLine, ArrowRightToLine, ChevronDown, ChevronUp, Combine, Copy, Plus, RotateCcw, Scissors, Search, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import { useToastStore } from '../../../../stores/toastStore';
-import { LANGUAGE_LABELS, countGraphemes, detectLanguage } from '../../../editor/utils/unicode';
+import { LANGUAGE_LABELS, countGraphemes, detectLanguage, tokenizeWords } from '../../../editor/utils/unicode';
+import { hasKeyWord, keyWordChoices, keyWordOf } from '../../../editor/utils/keyword';
 import type { CaptionLanguage } from '../../../editor/model/types';
 import { toSrt } from '../../ai/subtitles';
 import { clipEnd, formatTime, type Clip } from '../../model';
 import { useVideoEditorStore } from '../../store';
+import { lookFor } from '../../subtitleLook';
 import { MAX_CPS, parseTime } from './shared';
 
 /** A time you can type ("1:23.4"); applied on Enter or when leaving the field. */
@@ -77,6 +79,33 @@ function Original({ clip }: { clip: Clip }) {
   );
 }
 
+/** Which word is the key word (styles with a bigger key word), as in Caption Studio. "Auto" = the longest word. */
+function KeyWord({ clip }: { clip: Clip }) {
+  const look = clip.style ? lookFor(clip.style) : null;
+  const words = useMemo(() => tokenizeWords(clip.text ?? ''), [clip.text]);
+  if (!look || !hasKeyWord(look)) return null;
+  const { options, current, auto, none } = keyWordChoices(words, look, clip.keyWord);
+  if (options.length === 0) return null;
+  const set = (keyWord: Clip['keyWord']) => useVideoEditorStore.getState().updateClip(clip.id, { keyWord });
+  return (
+    <div className="ve-sub-keyword">
+      <span>Key word <small>{none ? 'none' : auto ? 'auto: the longest word' : 'picked by you'}</small></span>
+      <span className="ve-chips is-tight is-wrap" role="radiogroup" aria-label="Key word">
+        <button type="button" role="radio" aria-checked={auto && !none} className={auto && !none ? 'is-on' : ''} title="Sinsub picks the longest word" onClick={() => set(undefined)}>Auto</button>
+        {options.map((w) => {
+          const on = !auto && !none && current === keyWordOf(w);
+          return (
+            <button key={keyWordOf(w)} type="button" role="radio" aria-checked={on} dir="auto" className={`${on ? 'is-on' : ''} ${auto && current === keyWordOf(w) ? 'is-auto' : ''}`} onClick={() => set(w)}>
+              {w}
+            </button>
+          );
+        })}
+        <button type="button" role="radio" aria-checked={none} className={none ? 'is-on' : ''} title="No bigger word in this caption" onClick={() => set(false)}>None</button>
+      </span>
+    </div>
+  );
+}
+
 /** Caption Studio's caption properties: stats, original, start / end / duration / shift, language, actions. */
 function CaptionDetails({ clip, index, lines }: { clip: Clip; index: number; lines: Clip[] }) {
   const store = useVideoEditorStore.getState;
@@ -135,6 +164,7 @@ function CaptionDetails({ clip, index, lines }: { clip: Clip; index: number; lin
           <Sparkles size={12} aria-hidden="true" /> Detect
         </button>
       </div>
+      <KeyWord clip={clip} />
       <div className="ve-sub-nav">
         <button type="button" className="ve-secondary-btn is-sm" disabled={index <= 0} onClick={() => go(index - 1)} aria-label="Previous caption"><ChevronUp size={13} aria-hidden="true" /> Previous</button>
         <span>Caption {index + 1} of {lines.length}</span>

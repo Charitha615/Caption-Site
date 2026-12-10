@@ -25,7 +25,7 @@ export const PRO_ANIMATIONS: ReadonlyArray<string> = ['karaoke', 'highlight', 't
 
 /** Built-in presets that need Pro. Free keeps Bold, Modern, Minimal, Classic and the glow and pill styles. Mirrors backend config/plans.php `premium_presets`. */
 export const PRO_PRESETS: ReadonlyArray<string> = [
-  'spotlight', 'hormozi', 'wordbox', 'tiktok', 'cinema', 'youtube',
+  'linekaraoke', 'spotlight', 'hormozi', 'wordbox', 'tiktok', 'cinema', 'youtube',
   'keystack', 'keypop', 'wordrise', 'sunsetwipe', 'cherrytilt', 'voltburst',
 ];
 

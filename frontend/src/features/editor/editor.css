@@ -2729,3 +2729,35 @@ select.ed-input {
 .ed-behind-toggle input { margin-top: 3px; accent-color: var(--ed-accent, #f97316); }
 .ed-behind-toggle strong { font-size: 0.86rem; }
 .ed-behind-toggle small { display: block; margin-top: 2px; color: var(--ed-text-muted, #9ca3af); font-size: 0.76rem; line-height: 1.4; }
+
+/* Key word picker (per caption). */
+.ed-keyword-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.ed-keyword-chips button {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--ed-border-strong);
+  border-radius: 999px;
+  background: var(--ed-input);
+  color: var(--ed-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ed-keyword-chips button:hover {
+  background: var(--ed-hover);
+  color: var(--ed-text-strong);
+}
+.ed-keyword-chips button.is-auto {
+  border-style: dashed;
+  border-color: var(--ed-primary);
+}
+.ed-keyword-chips button.is-active {
+  border-color: var(--ed-primary);
+  background: var(--ed-primary);
+  color: #fff;
+}

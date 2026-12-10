@@ -74,7 +74,7 @@ class CaptionStylingTest extends TestCase
     {
         $backend = json_decode(file_get_contents(resource_path('captions/presets.json')), true);
         $keys = array_column($backend['presets'], 'key');
-        $this->assertSame(['spotlight', 'hormozi', 'wordbox', 'modern', 'bold', 'minimal', 'cinema', 'youtube', 'tiktok', 'classic', 'neon', 'ember', 'goldglow', 'nightpill', 'lemonpill', 'keystack', 'keypop', 'wordrise', 'sunsetwipe', 'cherrytilt', 'voltburst'], $keys);
+        $this->assertSame(['linekaraoke', 'spotlight', 'hormozi', 'wordbox', 'modern', 'bold', 'minimal', 'cinema', 'youtube', 'tiktok', 'classic', 'neon', 'ember', 'goldglow', 'nightpill', 'lemonpill', 'keystack', 'keypop', 'wordrise', 'sunsetwipe', 'cherrytilt', 'voltburst'], $keys);
         foreach ($backend['presets'] as $preset) {
             $this->assertSame([], $this->normalizer->errors($preset['style']), "preset {$preset['key']}");
         }
@@ -381,6 +381,31 @@ class CaptionStylingTest extends TestCase
         $this->assertSame(0, $this->renderer->keywordIndex('Hello hello!!!', $on), 'a tie goes to the first word; "!!!" does not count');
         $this->assertSame(-1, $this->renderer->keywordIndex('අනේ බං', ['emphasis' => 'none', 'animation' => 'none']));
         $this->assertSame(-1, $this->renderer->keywordIndex('අනේ බං', ['emphasis' => 'keyword', 'animation' => 'typewriter']), 'typewriter reveals text its own way');
+    }
+
+    public function test_the_key_word_can_be_picked_per_caption(): void
+    {
+        $on = ['emphasis' => 'keyword', 'animation' => 'none'];
+
+        $this->assertSame(1, $this->renderer->keywordIndex('අනේ බං මේ bundle එක', $on + ['keyWord' => 'බං']));
+        $this->assertSame(1, $this->renderer->keywordIndex('Big NEWS, today', $on + ['keyWord' => 'news']), 'case and punctuation are ignored');
+        $this->assertSame(3, $this->renderer->keywordIndex('අනේ බං මේ bundle එක', $on + ['keyWord' => 'gone']), 'a word no longer in the text falls back to the longest');
+        $this->assertSame(-1, $this->renderer->keywordIndex('අනේ බං මේ bundle එක', $on + ['keyWord' => false]), 'false = no key word');
+    }
+
+    public function test_the_export_uses_each_captions_picked_key_word(): void
+    {
+        $style = ['animation' => 'none', 'lineTransition' => 'none', 'fontSize' => 60, 'emphasis' => 'keyword', 'emphasisScale' => 200,
+            'emphasisColor' => '#00FF00', 'shadowOpacity' => 0, 'backgroundOpacity' => 0];
+        $ass = $this->renderer->render([
+            ['start' => 0, 'end' => 1, 'text' => 'මේ skin bundle එක', 'key_word' => 'skin'],
+            ['start' => 1, 'end' => 2, 'text' => 'මේ skin bundle එක', 'key_word' => false],
+        ], $style, 1080, 1920);
+
+        [$first, $second] = array_values(array_filter($this->events($ass), fn ($e) => str_contains($e, ',Text,')));
+        $this->assertStringContainsString('{\1c&H00FF00&\fs145.2}skin{', $first, 'the picked word is the key word');
+        $this->assertStringContainsString(' bundle ', $first, 'the longest word is not');
+        $this->assertStringNotContainsString('&H00FF00&', $second, 'the second caption has no key word');
     }
 
     public function test_stacked_key_word_is_bigger_coloured_and_on_its_own_line_on_every_layer(): void

@@ -17,9 +17,16 @@ describe('Spotlight default caption style', () => {
     expect(DEFAULT_STYLE.animation).toBe('karaoke');
   });
 
-  it('is the first built-in preset', () => {
-    expect(BUILT_IN_PRESETS[0].key).toBe('spotlight');
+  it('comes right after Line Karaoke in the built-in presets', () => {
+    expect(BUILT_IN_PRESETS.slice(0, 2).map((p) => p.key)).toEqual(['linekaraoke', 'spotlight']);
     expect(PRESETS_BY_KEY.spotlight.look.backgroundOpacity).toBe(0);
+  });
+
+  it('Line Karaoke (first): the spoken word turns yellow, the line has no fade in or out', () => {
+    expect(PRESETS_BY_KEY.linekaraoke.look).toMatchObject({
+      textColor: '#FFFFFF', highlightColor: '#FACC15', outlineWidth: 4, animation: 'karaoke', lineTransition: 'none',
+    });
+    expect(sanitizeStyle({ preset: 'linekaraoke' }).lineTransition).toBe('none');
   });
 
   it('new projects (no saved style) start with Spotlight', () => {

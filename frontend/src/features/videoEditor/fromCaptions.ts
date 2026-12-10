@@ -1,3 +1,4 @@
+import { keyWordFromMeta } from '../editor/utils/keyword';
 import { captionService } from '../../services/captionService';
 import { projectService } from '../../services/projectService';
 import { deserializeCaptions, deserializeEditorSettings } from '../editor/services/serialization';
@@ -51,6 +52,8 @@ export async function fetchCaptionProject(
     text: c.text,
     words: c.words?.map((w) => ({ word: w.text, start: w.start, end: w.end })),
     style: textPatchOf(resolveStyle(style, c.styleOverride)),
+    language: c.language,
+    keyWord: keyWordFromMeta(c.meta),
   }));
   return { name: project.name, file, width: project.width ?? undefined, height: project.height ?? undefined, lines };
 }

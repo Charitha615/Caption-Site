@@ -3,7 +3,8 @@ import { forgetDecodedAudio } from './ai/timelineAudio';
 import { forgetFilmstrip } from './filmstrip';
 import { forgetCustomFonts, type CustomFont } from './customFonts';
 import { detectLanguage, findSplitOffset } from '../editor/utils/unicode';
-import { lookFromLegacy } from './subtitleLook';
+import { lookOf, presetStyle } from './subtitleLook';
+import { useUsageStore } from '../../stores/usageStore';
 import {
   DEFAULT_CHROMA, DEFAULT_FILTER, DEFAULT_TEXT_STYLE, DEFAULT_TRANSFORM, IMAGE_DEFAULT_DURATION, KEY_EPSILON, MIN_CLIP_DURATION,
   NO_TRANSITION, TEXT_DEFAULT_DURATION, DEFAULT_JOIN,
@@ -24,6 +25,8 @@ export interface SubtitleLine {
   language?: Clip['language'];
   /** The text as first imported or transcribed (for "Restore original"). */
   original?: Clip['original'];
+  /** The key word picked for this line (see Clip.keyWord). */
+  keyWord?: Clip['keyWord'];
 }
 
 /** A style change: the same for every line, or worked out from each line's own style. */
@@ -38,10 +41,19 @@ const DEFAULT_SUBTITLE = 2;
  * New subtitles: white with a black outline at the bottom centre, drawn with Caption Studio's look
  * (so every style control works on them, as in the studio). The older fields stay for older code.
  */
-export const SUBTITLE_STYLE: Partial<TextStyle> = {
-  fontSize: 58, x: 0.5, y: 0.92, anchor: 'bottom-center', align: 'center', outline: true, bold: true, animation: 'none', captionMode: 'line', highlight: '#facc15',
-  look: lookFromLegacy({ ...DEFAULT_TEXT_STYLE, color: '#ffffff', outline: true, bold: true, animation: 'none', highlight: '#facc15' }),
-};
+/**
+ * How new subtitle lines start: the Line Karaoke preset (white bold text, black outline, the spoken
+ * word turns yellow, no fade in or out). Karaoke is Pro, so Free plans get the same look with the
+ * whole line in white, which they can export.
+ */
+export function subtitleStyle(): Partial<TextStyle> {
+  const pro = !!useUsageStore.getState().usage?.features?.premium_styles;
+  const look = lookOf(presetStyle('linekaraoke'));
+  return {
+    fontSize: 58, x: 0.5, y: 0.92, anchor: 'bottom-center', align: 'center', outline: true, bold: true, animation: 'none', captionMode: 'line', highlight: '#facc15',
+    look: pro ? look : { ...look, preset: 'custom', animation: 'none' },
+  };
+}
 
 /** The part of the state that undo / redo restores. */
 interface Snapshot {
@@ -62,6 +74,7 @@ const defaultTracks = (): Track[] => [
 export interface ClipPatch {
   text?: string;
   language?: Clip['language'];
+  keyWord?: Clip['keyWord'];
   volume?: number;
   speed?: number;
   fadeIn?: number;
@@ -733,7 +746,7 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
         set((s) => ({ tracks: [track, ...s.tracks.map((t) => (t.subtitles ? { ...t, hidden: true } : t))] }));
       }
       const id = trackId;
-      const style = { ...DEFAULT_TEXT_STYLE, ...SUBTITLE_STYLE, ...opts.style };
+      const style = { ...DEFAULT_TEXT_STYLE, ...subtitleStyle(), ...opts.style };
       const placed = lines
         .filter((l) => l.text.trim() !== '' && l.end > l.start)
         .sort((a, b) => a.start - b.start)
@@ -748,6 +761,7 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
             text: l.text.trim(),
             language: l.language ?? detectLanguage(l.text),
             original: l.original,
+            keyWord: l.keyWord,
             style: { ...style, ...l.style },
             words: l.words?.map((w) => ({ text: w.word, t: Math.max(0, w.start - l.start), e: Math.max(0, w.end - l.start) })),
           });
@@ -787,7 +801,7 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
         duration: Math.min(DEFAULT_SUBTITLE, room),
         text,
         language: detectLanguage(text),
-        style: { ...(near?.style ?? { ...DEFAULT_TEXT_STYLE, ...SUBTITLE_STYLE }), animation: near?.style?.animation ?? 'none' },
+        style: { ...(near?.style ?? { ...DEFAULT_TEXT_STYLE, ...subtitleStyle() }), animation: near?.style?.animation ?? 'none' },
       });
       set((s) => ({ clips: [...s.clips, clip], selectedId: clip.id }));
       return clip.id;

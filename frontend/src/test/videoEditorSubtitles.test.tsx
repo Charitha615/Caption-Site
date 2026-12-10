@@ -113,6 +113,23 @@ describe('Subtitles panel: import', () => {
   });
 });
 
+describe('New subtitles start with Line Karaoke', () => {
+  it('Pro: the spoken word turns yellow, no fade in or out', () => {
+    const look = lines()[0]!.style!.look!;
+    expect(look).toMatchObject({ preset: 'linekaraoke', animation: 'karaoke', lineTransition: 'none', highlightColor: '#FACC15', outlineWidth: 4 });
+    expect(lines()[0]!.style).toMatchObject({ anchor: 'bottom-center', y: 0.92, fontSize: 58 });
+  });
+
+  it('Free: the same look without the Pro highlight, so it exports', () => {
+    setPlan(false);
+    store().reset();
+    store().setSubtitles([{ start: 0, end: 1, text: 'Hello' }]);
+    const style = lines()[0]!.style!;
+    expect(style.look).toMatchObject({ preset: 'custom', animation: 'none', lineTransition: 'none', outlineWidth: 4 });
+    expect(needsPro(style)).toBe(false);
+  });
+});
+
 describe('Subtitles panel: line tools', () => {
   it('adds a line at the playhead in a gap, and refuses on top of a line', () => {
     const track = lines()[0]!.trackId;

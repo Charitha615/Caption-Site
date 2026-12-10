@@ -186,6 +186,8 @@ class ExportService
                 'language' => $c->language,
                 'words' => $c->metadata['words'] ?? null,
                 'style_override' => $c->style_override,
+                // The key word the user picked for this caption (false: none), see keywordIndex().
+                'key_word' => $c->metadata['key_word'] ?? null,
             ])->all();
     }
 

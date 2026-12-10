@@ -26,6 +26,9 @@ export function linesOf(trackId: string): SubtitleLine[] {
       end: clipEnd(c),
       text: c.text!,
       style: c.style,
+      language: c.language,
+      original: c.original,
+      keyWord: c.keyWord,
       words: c.words?.map((w) => ({ word: w.text, start: c.start + w.t, end: c.start + w.e })),
     }));
 }

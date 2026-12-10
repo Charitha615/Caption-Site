@@ -54,7 +54,7 @@ class AssCaptionRenderer
     ) {}
 
     /**
-     * @param  array<int, array{start: float, end: float, text: string, language?: string, words?: ?array, style_override?: ?array}>  $captions
+     * @param  array<int, array{start: float, end: float, text: string, language?: string, words?: ?array, style_override?: ?array, key_word?: string|false|null}>  $captions
      * @param  array  $style  global (project) style
      * @param  ?string  $watermark  small brand mark shown for the whole video (free plan), e.g. "සිංSub"
      * @param  float  $duration  video length in seconds, for the watermark (0 = unknown)
@@ -75,6 +75,8 @@ class AssCaptionRenderer
                 continue;
             }
             $resolved = $this->normalizer->resolve($global, $caption['style_override'] ?? null);
+            // The caption's own key word choice travels with its style (not a style setting).
+            $resolved['keyWord'] = $caption['key_word'] ?? null;
             $words = $caption['words'] ?? null;
             if (($resolved['textTransform'] ?? 'none') === 'uppercase') {
                 // Sinhala has no letter case, so only English/Latin letters change.
@@ -426,6 +428,19 @@ class AssCaptionRenderer
         if (($s['emphasis'] ?? 'none') === 'none' || $s['animation'] === 'typewriter') {
             return -1;
         }
+        // The word the user picked for this caption (first match, punctuation and case ignored),
+        // or none at all; otherwise the longest word. Mirrors the frontend keywordIndex().
+        $chosen = $s['keyWord'] ?? null;
+        if ($chosen === false) {
+            return -1;
+        }
+        if (is_string($chosen) && ($want = $this->bareWord($chosen)) !== '') {
+            foreach ($this->tokens($text) as $i => $token) {
+                if ($this->bareWord($token) === $want) {
+                    return $i;
+                }
+            }
+        }
         $best = -1;
         $bestScore = 0;
         foreach ($this->tokens($text) as $i => $token) {
@@ -436,6 +451,12 @@ class AssCaptionRenderer
         }
 
         return $best;
+    }
+
+    /** A word without the punctuation around it, lower-cased, for matching a picked key word. */
+    protected function bareWord(string $word): string
+    {
+        return mb_strtolower((string) preg_replace('/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/u', '', $word), 'UTF-8');
     }
 
     protected function markup(array $runs, array $s, float $scale): string

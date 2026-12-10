@@ -29,10 +29,10 @@ class CaptionTemplateApiTest extends TestCase
         $res = $this->as($me)->getJson('/api/caption-templates')->assertOk();
         $names = array_column($res->json('data.templates'), 'name');
 
-        $this->assertSame(['Spotlight', 'Hormozi Style', 'Word Box', 'Modern', 'Bold', 'Minimal', 'Cinema', 'YouTube', 'TikTok', 'Classic', 'Neon Glow', 'Ember Glow', 'Gold Glow', 'Night Pill', 'Lemon Block', 'Key Stack', 'Key Pop', 'Cyan Rise', 'Sunset Wipe', 'Cherry Tilt', 'Volt Burst', 'Mine'], $names);
-        $this->assertSame('#FFD400', $res->json('data.templates.0.style.highlightColor'));
-        $this->assertSame('karaoke', $res->json('data.templates.0.style.animation'));
-        $this->assertSame(68, $res->json('data.templates.4.style.fontSize'));
+        $this->assertSame(['Line Karaoke', 'Spotlight', 'Hormozi Style', 'Word Box', 'Modern', 'Bold', 'Minimal', 'Cinema', 'YouTube', 'TikTok', 'Classic', 'Neon Glow', 'Ember Glow', 'Gold Glow', 'Night Pill', 'Lemon Block', 'Key Stack', 'Key Pop', 'Cyan Rise', 'Sunset Wipe', 'Cherry Tilt', 'Volt Burst', 'Mine'], $names);
+        $this->assertSame('#FFD400', $res->json('data.templates.1.style.highlightColor'));
+        $this->assertSame('karaoke', $res->json('data.templates.1.style.animation'));
+        $this->assertSame(68, $res->json('data.templates.5.style.fontSize'));
         $presets = $this->presetCount();
         $this->assertTrue($res->json("data.templates.{$presets}.is_owner"));
         $this->assertArrayNotHasKey('user_id', $res->json("data.templates.{$presets}"));

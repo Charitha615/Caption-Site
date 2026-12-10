@@ -951,3 +951,8 @@ button.ve-cloud { border: 0; background: none; font: inherit; cursor: pointer; }
 .ve-sub-meta { margin: 4px 0; font-size: 0.72rem; color: var(--ve-muted); }
 .ve-sub-empty { display: grid; gap: 8px; padding: 12px; border: 1px dashed var(--ve-line); border-radius: 10px; text-align: center; }
 .ve-sub-empty .ve-field-row { justify-content: center; }
+.ve-sub-keyword { display: grid; gap: 4px; font-size: 0.75rem; }
+.ve-sub-keyword > span:first-child { color: var(--ve-muted); }
+.ve-sub-keyword small { margin-left: 4px; font-size: 0.68rem; opacity: 0.8; }
+.ve-sub-keyword .ve-chips { flex-wrap: wrap; }
+.ve-sub-keyword .ve-chips button.is-auto { border-style: dashed; border-color: var(--ve-accent); }

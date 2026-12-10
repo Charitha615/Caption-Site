@@ -5,9 +5,9 @@ import type { CaptionAnimation, CaptionSegment, CaptionStyle } from '../../model
 import { captionBoxStyle } from '../../utils/captionStyle';
 import { splitGraphemes, tokenizeWords } from '../../utils/unicode';
 import { cascadeOpacity, cascadeWindows, revealWindows, type CascadeWindow } from '../../utils/cascade';
-import { keywordIndex } from '../../utils/keyword';
+import { keyWordFromMeta, keywordIndex, type KeyWordChoice } from '../../utils/keyword';
 
-type CaptionLike = Pick<CaptionSegment, 'text' | 'start' | 'end' | 'words' | 'language'>;
+type CaptionLike = Pick<CaptionSegment, 'text' | 'start' | 'end' | 'words' | 'language' | 'meta'>;
 
 const TIMED: CaptionAnimation[] = ['typewriter', 'karaoke', 'highlight'];
 
@@ -43,7 +43,7 @@ export const CaptionBox = memo(function CaptionBox({
   const content = timed || transition ? (
     <TimedText caption={caption} animation={timed ? style.animation : 'none'} transition={transition} style={style} />
   ) : emphasis !== 'none' ? (
-    <Words words={tokenizeWords(caption.text)} style={style} />
+    <Words words={tokenizeWords(caption.text)} style={style} keyWord={keyWordFromMeta(caption.meta)} />
   ) : (
     <StaticText text={caption.text} />
   );
@@ -77,15 +77,17 @@ function TimedText({ caption, animation, transition, style }: { caption: Caption
  * with 'stack' it sits on a line of its own (a line break instead of the spaces around it, like
  * the export's \N). `active` / `opacities` come from the clock in WordHighlight.
  */
-function Words({ words, style, mode = 'none', active = -1, opacities = null }: {
+function Words({ words, style, keyWord, mode = 'none', active = -1, opacities = null }: {
   words: string[];
   style: WordStyle;
+  /** The key word the user picked for this caption (undefined: the longest word). */
+  keyWord?: KeyWordChoice;
   mode?: 'karaoke' | 'box' | 'none';
   active?: number;
   opacities?: number[] | null;
 }) {
   if (words.length === 0) return <>{' '}</>;
-  const key = keywordIndex(words, style);
+  const key = keywordIndex(words, style, keyWord);
   const stack = key >= 0 && style.emphasis === 'stack';
   return (
     <>
@@ -154,5 +156,5 @@ function WordHighlight({ caption, mode, transition, style }: { caption: CaptionL
   );
   const [activeKey, fadeKey] = frame.split('|');
   const opacities = fadeKey ? fadeKey.split(',').map((v) => Number(v) / OPACITY_STEPS) : null;
-  return <Words words={texts} style={style} mode={mode} active={Number(activeKey)} opacities={opacities} />;
+  return <Words words={texts} style={style} keyWord={keyWordFromMeta(caption.meta)} mode={mode} active={Number(activeKey)} opacities={opacities} />;
 }

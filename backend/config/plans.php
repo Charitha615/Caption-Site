@@ -49,7 +49,7 @@ return [
      * Built-in presets (keys in resources/captions/presets.json) that need `premium_styles` even
      * without a highlight animation. Free keeps 4 basic styles: Bold, Modern, Minimal, Classic.
      */
-    'premium_presets' => ['spotlight', 'hormozi', 'wordbox', 'tiktok', 'cinema', 'youtube', 'keystack', 'keypop', 'wordrise', 'sunsetwipe', 'cherrytilt', 'voltburst'],
+    'premium_presets' => ['linekaraoke', 'spotlight', 'hormozi', 'wordbox', 'tiktok', 'cinema', 'youtube', 'keystack', 'keypop', 'wordrise', 'sunsetwipe', 'cherrytilt', 'voltburst'],
 
     /**
      * Starting caption style of new projects on plans without `premium_styles` (a key in

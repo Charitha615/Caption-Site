@@ -12,6 +12,7 @@ import {
   withTiming,
 } from '../../features/editor/model/captionOps';
 import { DEFAULT_STYLE, PRESETS_BY_KEY, applyPresetLook, type PresetLook } from '../../features/editor/model/presets';
+import { keyWordFromMeta, type KeyWordChoice } from '../../features/editor/utils/keyword';
 import type {
   CanvasSettings,
   CaptionDocument,
@@ -90,6 +91,8 @@ interface CaptionState extends CaptionDocument {
   mergeWithNext: (id: string) => boolean;
   duplicate: (id: string) => void;
   setLanguage: (id: string, language: CaptionLanguage) => void;
+  /** The key word of one caption, for styles with a bigger key word (false: none; undefined: the longest word). */
+  setKeyWord: (id: string, choice: KeyWordChoice) => void;
 
   updateStyle: (patch: Partial<CaptionStyle>, target: StyleTarget, coalesceField?: string) => void;
   clearOverride: (id: string) => void;
@@ -328,6 +331,16 @@ export const useCaptionStore = create<CaptionState>()((set, get) => ({
       const c = d.captions.find((x) => x.id === id);
       if (!c || c.language === language) return null;
       return { captions: replaceCaption(d.captions, id, { ...c, language }) };
+    });
+  },
+
+  setKeyWord: (id, choice) => {
+    get().commit('Change key word', (d) => {
+      const c = d.captions.find((x) => x.id === id);
+      if (!c || keyWordFromMeta(c.meta) === choice) return null;
+      const { key_word: _old, ...rest } = (c.meta ?? {}) as Record<string, unknown>;
+      const meta = choice === undefined ? rest : { ...rest, key_word: choice };
+      return { captions: replaceCaption(d.captions, id, { ...c, meta: Object.keys(meta).length ? meta : undefined }) };
     });
   },
 

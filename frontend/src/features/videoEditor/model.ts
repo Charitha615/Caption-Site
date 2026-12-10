@@ -1,4 +1,5 @@
 /** Data model of the multi-track video editor (in development). Times are in seconds. */
+import type { KeyWordChoice } from '../editor/utils/keyword';
 import type { AlignMatrix, CaptionLanguage, CaptionStyle } from '../editor/model/types';
 
 export type MediaKind = 'video' | 'audio' | 'image';
@@ -340,6 +341,8 @@ export interface Clip {
   language?: CaptionLanguage;
   /** Subtitle lines: the text as first imported (a script) or transcribed (speech), to check and restore. */
   original?: { text: string; from: 'script' | 'speech' };
+  /** Subtitle lines: the key word picked for styles with a bigger key word (false: none; unset: the longest word). */
+  keyWord?: KeyWordChoice;
   /** Spoken words of a subtitle, in seconds from the clip's start. Dropped when the text is edited. */
   words?: ClipWord[];
   /** Shake correction for a video clip, when it has been stabilized. */

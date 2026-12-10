@@ -99,7 +99,7 @@ export function drawLookText(
     const revealTime = Math.max(0.3, Math.min(clip.duration, count * 0.06));
     typed = Math.ceil(clamp01(local / revealTime) * count);
   }
-  const key = keywordIndex(words, look);
+  const key = keywordIndex(words, look, clip.keyWord);
   const stack = key >= 0 && look.emphasis === 'stack';
 
   // Sizes and widths.

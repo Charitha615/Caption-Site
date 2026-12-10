@@ -24,6 +24,7 @@ import { countGraphemes, detectLanguage, LANGUAGE_LABELS } from '../../utils/uni
 import { IconButton, Segmented, TimeInput } from '../controls';
 import { StyleControls } from './StyleControls';
 import { AiOriginal } from './AiOriginal';
+import { KeyWordPicker } from './KeyWordPicker';
 
 const MAX_CPS = 17; // common reading-speed guideline (characters per second)
 
@@ -123,6 +124,8 @@ const CaptionEditor = memo(function CaptionEditor({ caption, index, total, compa
           options={(['si', 'en', 'mixed'] as const).map((l) => ({ value: l, label: LANGUAGE_LABELS[l] }))}
         />
       </div>
+
+      <KeyWordPicker caption={caption} style={resolveStyle(globalStyle, caption.styleOverride)} />
 
       <div className="ed-inspector-actions">
         <button type="button" className="ed-btn" onClick={() => store().splitAt(caption.id, playheadTime())} data-tip={tip('Split at playhead', 'split')}>

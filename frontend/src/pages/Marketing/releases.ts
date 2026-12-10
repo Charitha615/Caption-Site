@@ -29,6 +29,34 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.1.0',
+    date: '2026-12-10',
+    title: 'Every caption style, right inside the video editor',
+    description: 'Sinsub 1.1: the video editor’s subtitles get every caption editor style and tool, the new Line Karaoke style, 2K and 4K exports, and drag-to-place on the preview.',
+    intro: 'Version 1.1 brings the caption editor into the video editor. Styles, timing, importing and language tools now work the same in both, so you can finish your subtitles without leaving your edit.',
+    added: [
+      { title: 'All caption styles in the video editor', text: 'Subtitles in the video editor now have every caption editor style and setting: presets, fonts, colours, outline, shadow, background, key words, word-by-word effects, position and your saved templates. What you see in the preview is what you export.' },
+      { title: 'Line Karaoke style', text: 'A new style at the top of the list: white bold text with a black outline, and the spoken word turns yellow. The whole line stays on screen, with no fade in or out. It is the new starting style for video editor subtitles on Pro.' },
+      { title: 'Import your script and match it to the speech', text: 'Paste your script or open an SRT, VTT or text file. Sinsub can line every word up with the speech in your video, spread the lines over the video, or start them at the playhead. You can also replace the existing subtitles, add to them or start a new track.' },
+      { title: 'Choose the key word', text: 'Styles with a bigger key word, such as Key Pop and Key Stack, normally pick the longest word. Now you can pick any word of a caption instead, or none, in the caption editor and in the video editor. Your choice is used in the export too.' },
+      { title: 'Caption details', text: 'Each subtitle line shows its reading speed, exact start and end times and its language (Sinhala, English or mixed). You can split, merge, duplicate or nudge it, and put back the original text with one click.' },
+      { title: '2K and 4K exports in the video editor', text: 'Pro can now export from the video editor in 2K and 4K, as well as 480p, 720p and Full HD.' },
+      { title: 'Move, resize and rotate on the preview', text: 'Drag text, images and subtitles straight on the video. Corner handles resize them, a knob turns them, and guides help you centre them.' },
+      { title: 'Shapes and quick fades', text: 'Add shapes such as arrows, circles and speech bubbles (stars, hearts, ticks and more on Pro). Fade any clip in or out with one click.' },
+      { title: 'Video editor projects in your Projects list', text: 'Video editor projects now appear on the dashboard and on the Projects page, next to your caption projects.' },
+      { title: 'Notices from the Sinsub team', text: 'Important notices, such as planned maintenance, now appear as a banner on whatever page you are on.' },
+    ],
+    improved: [
+      { title: 'Jobs keep running when you look elsewhere', text: 'Link downloads, AI subtitles, voice-overs and other AI tools keep working when you switch panels or leave the editor. A small pill shows what is still running and takes you back.' },
+      { title: 'Pro styles are clearly marked', text: 'Pro styles show a Pro badge. On Free, the export tells you which lines use them and can switch them to free styles in one click.' },
+      { title: 'Clearer Google key messages', text: 'A Google API key is only rejected when Google says it is invalid, and you see Google’s real reason when something goes wrong.' },
+      { title: 'More space for active projects', text: 'Projects you have not opened or changed for 28 days are deleted, together with their videos and exports, to keep space for the projects you are working on.' },
+    ],
+    fixed: [
+      { title: 'Subtitle import button', text: 'The Import button under Subtitles in the video editor works again. It now opens in its own window.' },
+    ],
+  },
+  {
     version: '1.0.0',
     date: '2026-11-30',
     title: 'Fair AI limits for every Google key, and this blog',

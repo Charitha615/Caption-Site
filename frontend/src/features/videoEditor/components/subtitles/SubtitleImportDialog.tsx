@@ -170,6 +170,7 @@ export function SubtitleImportDialog({ trackId, lines, style, onClose }: { track
           style: c.style,
           language: c.language,
           original: c.original,
+          keyWord: c.keyWord,
           // Word timings only still fit when the line is unchanged.
           words: finalCues[i]!.text.trim() === c.text?.trim() ? c.words?.map((w) => ({ word: w.text, start: c.start + w.t, end: c.start + w.e })) : undefined,
         })),
