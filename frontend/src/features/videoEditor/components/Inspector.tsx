@@ -11,7 +11,7 @@ import {
   clipEnd, formatTime, transformAt,
   type AnimProp, type Clip, type Crop, type FilterPresetId, type ShapeType, type TextAlign, type TextAnimation, type Transition, type TransitionType,
 } from '../model';
-import { useVideoEditorStore } from '../store';
+import { useVideoEditorStore, type ClipPatch } from '../store';
 import { usePlan } from '../../../hooks/usePlan';
 import { loadSubjectSegmenter } from '../../../utils/subjectMask';
 import { Section, Slider } from './ui';
@@ -186,6 +186,78 @@ function JoinPicker({ clip, fromDuration }: { clip: Clip; fromDuration: number }
   );
 }
 
+/** Settings of a news bar (a text clip with `ticker`). */
+function TickerSection({ clip, set }: { clip: Clip; set: (patch: ClipPatch) => void }) {
+  const fonts = useVideoEditorStore((s) => s.fonts);
+  const style = clip.style!;
+  const ticker = clip.ticker!;
+  return (
+    <Section title="News bar">
+      <label className="ve-field">
+        <span>News</span>
+        {/* key resets the draft when another clip is selected */}
+        <textarea key={clip.id} defaultValue={clip.text} rows={4} onBlur={(e) => e.target.value !== clip.text && set({ text: e.target.value })} />
+      </label>
+      <p className="ve-panel-hint">Put *stars* around words to highlight them. Each new line is another story, with a • between them.</p>
+      <label className="ve-field">
+        <span>Label</span>
+        <input key={`${clip.id}-label`} type="text" className="ve-input" defaultValue={ticker.label} placeholder="e.g. BREAKING (empty for none)" onBlur={(e) => e.target.value !== ticker.label && set({ ticker: { label: e.target.value } })} />
+      </label>
+      <div className="ve-field-row">
+        <label className="ve-field is-inline">
+          <span>Bar</span>
+          <input type="color" value={hexOf(ticker.bar)} onChange={(e) => set({ ticker: { bar: withAlphaOf(e.target.value, ticker.bar) } })} />
+        </label>
+        <label className="ve-field is-inline">
+          <span>Label</span>
+          <input type="color" value={hexOf(ticker.labelColor)} onChange={(e) => set({ ticker: { labelColor: e.target.value } })} />
+        </label>
+        <label className="ve-field is-inline">
+          <span>Text</span>
+          <input type="color" value={hexOf(style.color)} onChange={(e) => set({ style: { color: e.target.value } })} />
+        </label>
+        <label className="ve-field is-inline">
+          <span>Highlight</span>
+          <input type="color" value={hexOf(ticker.highlight)} onChange={(e) => set({ ticker: { highlight: e.target.value } })} />
+        </label>
+      </div>
+      <div className="ve-field">
+        <span>Direction</span>
+        <div className="ve-chips">
+          {([['left', 'Right to left'], ['right', 'Left to right']] as const).map(([id, label]) => (
+            <button key={id} type="button" className={ticker.direction === id ? 'is-on' : ''} aria-pressed={ticker.direction === id} onClick={() => set({ ticker: { direction: id } })}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <Slider label="Speed" value={ticker.speed} min={40} max={600} step={10} onChange={(v) => set({ ticker: { speed: v } })} />
+      <label className="ve-field">
+        <span>Font</span>
+        <select className="ve-select" value={style.font} onChange={(e) => set({ style: { font: e.target.value } })}>
+          {FONTS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+          {fonts.length > 0 && (
+            <optgroup label="Your fonts">
+              {fonts.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+            </optgroup>
+          )}
+        </select>
+      </label>
+      <Slider label="Text size" value={style.fontSize} min={20} max={140} onChange={(v) => set({ style: { fontSize: v } })} />
+      <Slider label="Bar height" value={ticker.height} min={30} max={300} onChange={(v) => set({ ticker: { height: v } })} />
+      <Slider label="Top / bottom" value={style.y} min={0.03} max={0.97} step={0.01} format={pct} onChange={(v) => set({ style: { y: v } })} />
+      <div className="ve-field-row">
+        <label className="ve-field is-inline">
+          <input type="checkbox" checked={style.bold} onChange={(e) => set({ style: { bold: e.target.checked } })} /> <span>Bold</span>
+        </label>
+        <label className="ve-field is-inline">
+          <input type="checkbox" checked={style.outline} onChange={(e) => set({ style: { outline: e.target.checked } })} /> <span>Outline</span>
+        </label>
+      </div>
+    </Section>
+  );
+}
+
 /** Properties of the selected clip. */
 export function Inspector() {
   const clip = useVideoEditorStore((s) => s.clips.find((c) => c.id === s.selectedId));
@@ -229,7 +301,7 @@ export function Inspector() {
     const opposite = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' } as const;
     set({ transform: { crop: { ...crop, [side]: Math.min(v, 0.9 - crop[opposite[side]]) } } });
   };
-  const title = clip.kind === 'text' ? 'Text' : clip.kind === 'color' ? clip.label ?? 'Background' : clip.kind === 'shape' ? clip.label ?? 'Shape' : item?.name ?? 'Clip';
+  const title = clip.ticker ? 'News bar' : clip.kind === 'text' ? 'Text' : clip.kind === 'color' ? clip.label ?? 'Background' : clip.kind === 'shape' ? clip.label ?? 'Shape' : item?.name ?? 'Clip';
   const shape = clip.shape;
   const isSubtitle = clip.kind === 'text' && tracks.some((t) => t.id === clip.trackId && t.subtitles);
 
@@ -247,7 +319,9 @@ export function Inspector() {
         <div><dt>Length</dt><dd>{formatTime(clip.duration)}</dd></div>
       </dl>
 
-      {clip.kind === 'text' && style && (
+      {clip.kind === 'text' && style && clip.ticker && <TickerSection clip={clip} set={set} />}
+
+      {clip.kind === 'text' && style && !clip.ticker && (
         <Section title="Text">
           <label className="ve-field">
             <span>Words</span>

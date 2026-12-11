@@ -5,7 +5,7 @@ import { traceShape } from './shapes';
 import { drawBehindSubject } from '../../utils/subjectMask';
 import { drawLookText } from './captionCanvas';
 import {
-  STABILIZE_ZOOM, clipEnd, fadeLevel, fontCss, joinLength, joinPartner, sourceTime, spokenWordIndex, transformAt, type AspectRatio, type Clip, type Fill, type ShapeStyle, type Track, type Transform, type Transition,
+  STABILIZE_ZOOM, clipEnd, fadeLevel, fontCss, tickerSegments, type TickerStyle, joinLength, joinPartner, sourceTime, spokenWordIndex, transformAt, type AspectRatio, type Clip, type Fill, type ShapeStyle, type Track, type Transform, type Transition,
 } from './model';
 
 /**
@@ -307,9 +307,92 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
   return lines;
 }
 
+/** Gap between the end of the news and its next loop, in em. */
+const TICKER_LOOP_GAP = 3;
+
+/**
+ * A news bar: a full-width bar at the text's height, an optional label box at its start, and the
+ * words scrolling through the rest, looping. Words in *stars* take the highlight colour.
+ */
+function drawTicker(ctx: CanvasRenderingContext2D, clip: Clip, ticker: TickerStyle, tf: Transform, t: number, w: number, h: number, px: number, extraFilter: string) {
+  const style = clip.style!;
+  const k = px * tf.scale;
+  const size = style.fontSize * k;
+  const barH = Math.max(ticker.height * k, size * 1.2);
+  const cy = style.y * h + (tf.y * h) / 2;
+  const top = cy - barH / 2;
+  record({ clipId: clip.id, cx: w / 2, cy, left: -w / 2, top: -barH / 2, right: w / 2, bottom: barH / 2, scale: 1, rotation: 0 });
+  if (extraFilter) ctx.filter = extraFilter;
+  ctx.fillStyle = ticker.bar;
+  ctx.fillRect(0, top, w, barH);
+
+  const font = (bold: boolean) => `${bold ? 800 : 500} ${size}px ${fontCss(style.font)}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.lineJoin = 'round';
+  // The label box, which the scrolling words pass under.
+  let areaLeft = 0;
+  const label = ticker.label.trim();
+  if (label) {
+    ctx.font = font(true);
+    const padX = size * 0.6;
+    areaLeft = ctx.measureText(label).width + padX * 2;
+  }
+
+  const segments = tickerSegments(clip.text ?? '');
+  if (segments.length) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(areaLeft, top, w - areaLeft, barH);
+    ctx.clip();
+    ctx.font = font(style.bold);
+    const widths = segments.map((seg) => ctx.measureText(seg.text).width);
+    const textW = widths.reduce((a, b) => a + b, 0);
+    const unit = textW + size * TICKER_LOOP_GAP;
+    const shift = Math.max(0, t - clip.start) * ticker.speed * k;
+    // Where the first copy starts: entering at the right edge (moving left) or at the left edge (moving right).
+    const first = ticker.direction === 'right' ? areaLeft - textW + shift : w - shift;
+    const step = ticker.direction === 'right' ? -unit : unit;
+    // Skip copies that have fully scrolled out, then draw the ones in view.
+    let n = ticker.direction === 'right'
+      ? Math.max(0, Math.floor((first - w) / unit) + 1)
+      : Math.max(0, Math.ceil((areaLeft - textW - first) / unit));
+    for (; n < 1000; n++) {
+      const x0 = first + n * step;
+      if (ticker.direction === 'right' ? x0 + textW < areaLeft : x0 > w) break;
+      let x = x0;
+      segments.forEach((seg, i) => {
+        if (x < w && x + widths[i]! > areaLeft) {
+          if (style.outline) {
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = size * 0.14;
+            ctx.strokeText(seg.text, x, cy);
+          }
+          ctx.fillStyle = seg.marked ? ticker.highlight : style.color;
+          ctx.fillText(seg.text, x, cy);
+        }
+        x += widths[i]!;
+      });
+    }
+    ctx.restore();
+  }
+
+  if (label) {
+    ctx.font = font(true);
+    ctx.fillStyle = ticker.labelColor;
+    ctx.fillRect(0, top, areaLeft, barH);
+    ctx.fillStyle = style.color;
+    ctx.fillText(label, size * 0.6, cy);
+  }
+}
+
 function drawText(ctx: CanvasRenderingContext2D, clip: Clip, tf: Transform, t: number, w: number, h: number, px: number, extraFilter: string) {
   const style = clip.style;
   if (!style || !clip.text) return;
+  if (clip.ticker) {
+    drawTicker(ctx, clip, clip.ticker, tf, t, w, h, px, extraFilter);
+    return;
+  }
   if (style.look) {
     // Styled like Caption Studio.
     if (extraFilter) ctx.filter = extraFilter;

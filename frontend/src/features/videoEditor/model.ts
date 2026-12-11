@@ -300,6 +300,38 @@ export const DEFAULT_SHAPE: ShapeStyle = {
   type: 'rect', fill: '#f97316', stroke: null, strokeWidth: 10, width: 360, height: 360, animation: 'pop',
 };
 
+/** A news bar (ticker): text scrolling through a full-width bar, words in *stars* highlighted. */
+export interface TickerStyle {
+  /** Colour of the bar. */
+  bar: string;
+  /** A box at the start of the bar ("BREAKING", "LIVE"…); empty for none. */
+  label: string;
+  /** Colour of the label box (its text uses the bar's text colour). */
+  labelColor: string;
+  /** Colour of the words marked with *stars*. */
+  highlight: string;
+  /** Scrolling speed, in pixels a second for a frame whose short side is 1080 px. */
+  speed: number;
+  /** Which way the words move: 'left' (in from the right, the usual news look) or 'right'. */
+  direction: 'left' | 'right';
+  /** Bar height, for a frame whose short side is 1080 px. */
+  height: number;
+}
+
+export const DEFAULT_TICKER: TickerStyle = {
+  bar: '#111827', label: 'BREAKING', labelColor: '#dc2626', highlight: '#facc15', speed: 160, direction: 'left', height: 96,
+};
+
+/** Splits ticker text into plain and highlighted (*marked*) pieces; new lines become separate stories. */
+export function tickerSegments(text: string): { text: string; marked: boolean }[] {
+  const joined = text.split('\n').map((l) => l.trim()).filter(Boolean).join('   •   ');
+  const out: { text: string; marked: boolean }[] = [];
+  joined.split('*').forEach((piece, i) => {
+    if (piece) out.push({ text: piece, marked: i % 2 === 1 });
+  });
+  return out;
+}
+
 export interface Clip {
   id: string;
   trackId: string;
@@ -333,6 +365,8 @@ export interface Clip {
   denoise: boolean;
   text?: string;
   style?: TextStyle;
+  /** Text clips shown as a scrolling news bar. */
+  ticker?: TickerStyle;
   fill?: Fill;
   shape?: ShapeStyle;
   /** Shown on the timeline for colour and shape clips. */

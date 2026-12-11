@@ -112,7 +112,7 @@ function ClipBody({ clip, media, zoom }: { clip: Clip; media?: MediaItem; zoom: 
     </>
   );
   if (clip.kind === 'text') {
-    return <>{fades}<KeyMarks clip={clip} zoom={zoom} /><span className="ve-clip-label"><Type size={12} aria-hidden="true" /> {clip.text || 'Text'}</span></>;
+    return <>{fades}<KeyMarks clip={clip} zoom={zoom} /><span className="ve-clip-label"><Type size={12} aria-hidden="true" /> {clip.ticker ? `News bar: ${(clip.text ?? '').replace(/\*/g, '')}` : clip.text || 'Text'}</span></>;
   }
   if (clip.kind === 'color') {
     const bg = clip.fill?.to ? `linear-gradient(90deg, ${clip.fill.from}, ${clip.fill.to})` : clip.fill?.from;

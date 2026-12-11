@@ -6,11 +6,11 @@ import { detectLanguage, findSplitOffset } from '../editor/utils/unicode';
 import { lookOf, presetStyle } from './subtitleLook';
 import { useUsageStore } from '../../stores/usageStore';
 import {
-  DEFAULT_CHROMA, DEFAULT_FILTER, DEFAULT_TEXT_STYLE, DEFAULT_TRANSFORM, IMAGE_DEFAULT_DURATION, KEY_EPSILON, MIN_CLIP_DURATION,
+  DEFAULT_CHROMA, DEFAULT_FILTER, DEFAULT_TEXT_STYLE, DEFAULT_TICKER, DEFAULT_TRANSFORM, IMAGE_DEFAULT_DURATION, KEY_EPSILON, MIN_CLIP_DURATION,
   NO_TRANSITION, TEXT_DEFAULT_DURATION, DEFAULT_JOIN,
   clipEnd, joinPartner, motionKeyframes, type JoinTransition, type MotionPreset, hasSource, retimeKeyframes, sourceLimit, splitKeyframes, trackKindFor, transformAt, uid, withKeyframe,
   type AnimProp, type AspectRatio, type ChromaKey, type Clip, type Fill, type FilterSettings, type Keyframes, type MediaItem,
-  type ClipWord, type Stabilization, type TextStyle, type Track, type TrackKind, type Transform, type Transition,
+  type ClipWord, type Stabilization, type TextStyle, type TickerStyle, type Track, type TrackKind, type Transform, type Transition,
   DEFAULT_SHAPE, type ShapeStyle,
 } from './model';
 
@@ -81,6 +81,7 @@ export interface ClipPatch {
   fadeOut?: number;
   label?: string;
   style?: Partial<TextStyle>;
+  ticker?: Partial<TickerStyle>;
   filter?: Partial<FilterSettings>;
   transform?: Partial<Transform>;
   fill?: Partial<Fill>;
@@ -150,6 +151,8 @@ export interface VideoEditorState extends Snapshot {
   addTextClip: (text: string, style?: Partial<TextStyle>, duration?: number) => void;
   /** Faint text over the whole video, from the start to the end (or the default length when empty). */
   addWatermark: (text: string, style?: Partial<TextStyle>, opacity?: number) => void;
+  /** Adds a scrolling news bar from the playhead to the end of the video (at least 10 seconds). */
+  addTicker: (text: string, ticker?: Partial<TickerStyle>, style?: Partial<TextStyle>) => void;
   /** Adds a colour or gradient at the playhead, on a video track that is free there (a new one if needed). */
   addColorClip: (fill: Fill, label: string, duration?: number) => void;
   /** A background with a title over it, as one undo step. */
@@ -283,6 +286,7 @@ function applyPatch(clip: Clip, patch: ClipPatch, media: MediaItem[]): Clip {
     ...clip,
     ...patch,
     style: patch.style && clip.style ? { ...clip.style, ...patch.style } : clip.style,
+    ticker: patch.ticker && clip.ticker ? { ...clip.ticker, ...patch.ticker } : clip.ticker,
     filter: patch.filter ? { ...clip.filter, ...patch.filter } : clip.filter,
     transform: patch.transform ? { ...clip.transform, ...patch.transform } : clip.transform,
     fill: patch.fill && clip.fill ? { ...clip.fill, ...patch.fill } : clip.fill,
@@ -485,6 +489,19 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
       const clip = newClip({
         trackId, kind: 'text', start: 0, duration, text, label: 'Watermark',
         style: { ...DEFAULT_TEXT_STYLE, ...style }, transform: { ...DEFAULT_TRANSFORM, opacity },
+      });
+      set((s) => ({ clips: [...s.clips, clip], selectedId: clip.id }));
+    },
+
+    addTicker: (text, ticker, style) => {
+      record();
+      const { playhead, clips } = get();
+      const duration = Math.max(totalDuration(clips) - playhead, 10);
+      const trackId = freeTrack('text', playhead, duration);
+      const clip = newClip({
+        trackId, kind: 'text', start: playhead, duration, text, label: 'News bar',
+        style: { ...DEFAULT_TEXT_STYLE, fontSize: 48, y: 0.92, align: 'left', animation: 'none', ...style },
+        ticker: { ...DEFAULT_TICKER, ...ticker },
       });
       set((s) => ({ clips: [...s.clips, clip], selectedId: clip.id }));
     },

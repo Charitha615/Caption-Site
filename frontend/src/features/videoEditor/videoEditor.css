@@ -956,3 +956,12 @@ button.ve-cloud { border: 0; background: none; font: inherit; cursor: pointer; }
 .ve-sub-keyword small { margin-left: 4px; font-size: 0.68rem; opacity: 0.8; }
 .ve-sub-keyword .ve-chips { flex-wrap: wrap; }
 .ve-sub-keyword .ve-chips button.is-auto { border-style: dashed; border-color: var(--ve-accent); }
+
+/* News bar tiles: a little bar with a label and a highlighted word. */
+.ve-tile-art.ve-ticker-art { padding: 0; overflow: hidden; background: linear-gradient(160deg, #334155, #0f172a); }
+.ve-tile-art .ve-ticker-bar {
+  position: absolute; left: 0; right: 0; display: flex; align-items: center; height: 24%;
+  padding: 0; border-radius: 0; font-size: 10px; font-weight: 800; white-space: nowrap; overflow: hidden;
+}
+.ve-ticker-label { align-self: stretch; display: flex; align-items: center; padding: 0 6px; }
+.ve-ticker-text { padding-left: 6px; }

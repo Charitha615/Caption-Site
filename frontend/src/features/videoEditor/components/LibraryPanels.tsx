@@ -3,7 +3,7 @@ import { Upload } from 'lucide-react';
 import { useToastStore } from '../../../stores/toastStore';
 import { ACCEPTED_FONTS, loadFontFile } from '../customFonts';
 import { filterCss, FILTER_PRESETS } from '../filters';
-import { DEFAULT_SHAPE, fontCss, isProShape, type Fill, type ShapeStyle, type TextStyle } from '../model';
+import { DEFAULT_SHAPE, DEFAULT_TICKER, fontCss, isProShape, type Fill, type ShapeStyle, type TextStyle, type TickerStyle } from '../model';
 import { traceShape } from '../shapes';
 import { useVideoEditorStore } from '../store';
 import { usePlan } from '../../../hooks/usePlan';
@@ -32,6 +32,44 @@ const TEXT_PRESETS: { label: string; text: string; sample: string; style: Partia
   { label: 'Bounce', text: 'Wow!', sample: 'Wow!', style: { fontSize: 140, y: 0.45, font: 'rounded', color: '#fde047', outline: true, animation: 'bounce' } },
   { label: 'Dreamy', text: 'Somewhere in Ella', sample: 'Dreamy', style: { fontSize: 76, y: 0.5, font: 'serif', bold: false, animation: 'blur' } },
 ];
+
+/* ---------- News bars (tickers) ---------- */
+
+const TICKERS: { label: string; text: string; ticker: Partial<TickerStyle>; style?: Partial<TextStyle> }[] = [
+  { label: 'Breaking news', text: '*BREAKING:* Your top story goes here\nAdd more news on new lines', ticker: {} },
+  { label: 'Sinhala news', text: '*අද පුවත්:* ඔබේ ප්‍රධාන පුවත මෙතන\nතවත් පුවතක් අලුත් පේළියක', ticker: { bar: '#1e3a8a', label: 'පුවත්', labelColor: '#f97316', highlight: '#fde047' } },
+  { label: 'Live', text: 'Watching now: *your show name* · Follow for more', ticker: { bar: '#ffffff', label: 'LIVE', labelColor: '#dc2626', highlight: '#dc2626' }, style: { color: '#111111' } },
+  { label: 'Brand bar', text: 'New video every week · *Subscribe* and turn on notifications', ticker: { bar: '#f97316', label: '', highlight: '#111111' } },
+  { label: 'Top bar', text: '*UPDATE:* News across the top of the video', ticker: { bar: '#000000cc', label: 'NEWS', labelColor: '#7c3aed', highlight: '#facc15' }, style: { y: 0.07 } },
+];
+
+function TickerSection() {
+  const addTicker = useVideoEditorStore((s) => s.addTicker);
+  return (
+    <>
+      <h2 className="ve-panel-title">News bar</h2>
+      <p className="ve-panel-hint">A bar with scrolling news, from the playhead to the end. Put *stars* around words to highlight them; change the words, colours and speed on the right.</p>
+      <div className="ve-tile-grid">
+        {TICKERS.map((preset) => {
+          const t = { ...DEFAULT_TICKER, ...preset.ticker };
+          return (
+            <button key={preset.label} type="button" className="ve-tile" onClick={() => addTicker(preset.text, preset.ticker, preset.style)}>
+              <span className="ve-tile-art ve-ticker-art" aria-hidden="true">
+                <span className="ve-ticker-bar" style={{ background: t.bar, top: (preset.style?.y ?? 0.92) < 0.5 ? '12%' : undefined, bottom: (preset.style?.y ?? 0.92) < 0.5 ? undefined : '12%' }}>
+                  {t.label && <span className="ve-ticker-label" style={{ background: t.labelColor, color: preset.style?.color ?? '#fff' }}>{t.label}</span>}
+                  <span className="ve-ticker-text" style={{ color: preset.style?.color ?? '#fff' }}>
+                    News <span style={{ color: t.highlight }}>highlight</span> news
+                  </span>
+                </span>
+              </span>
+              <span className="ve-tile-label">{preset.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
 
 function FontUpload() {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -123,6 +161,7 @@ export function TextPanel() {
           </button>
         ))}
       </div>
+      <TickerSection />
     </div>
   );
 }
