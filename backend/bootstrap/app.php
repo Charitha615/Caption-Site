@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\UsageLimitExceededException;
 use App\Exceptions\UserFacingException;
 use App\Http\Middleware\AssignRequestId;
 use App\Http\Middleware\SecurityHeaders;
@@ -48,7 +49,10 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $exceptions->render(function (UserFacingException $e, Request $request) use ($json, $wantsJson) {
             if ($wantsJson($request)) {
-                return $json($request, $e->status, $e->getMessage(), ['code' => $e->errorCode]);
+                // Which plan limit was reached, so the app can explain it and offer the right way out.
+                $extra = $e instanceof UsageLimitExceededException ? ['limit' => $e->limit] : [];
+
+                return $json($request, $e->status, $e->getMessage(), ['code' => $e->errorCode] + $extra);
             }
         });
 

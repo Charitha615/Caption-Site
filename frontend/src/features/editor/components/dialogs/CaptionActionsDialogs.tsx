@@ -13,6 +13,7 @@ import { sortCaptions } from '../../model/captionOps';
 import type { CaptionSegment } from '../../model/types';
 import { flush } from '../../services/autosave';
 import { captionGaps, fillMissingCaptions, type FillProgress } from '../../services/fillMissingCaptions';
+import { REMOVE_LIMIT_ACTION, dailyMinutesProblem, isDailyLimitError, stoppedByDailyLimit } from '../../../videoEditor/ai/dailyMinutes';
 
 const LANGUAGES: { value: SpeechLanguage; label: string }[] = [
   { value: 'si', label: 'Sinhala (සිංහල)' },
@@ -47,14 +48,28 @@ export function RegenerateCaptionsDialog({ open, onClose }: { open: boolean; onC
   const [language, setLanguage] = useState<SpeechLanguage>(() => usualLanguage(useCaptionStore.getState().captions));
   const [progress, setProgress] = useState<FillProgress | null>(null);
   const [starting, setStarting] = useState(false);
+  /** Why captioning can't run now (today's free minutes), in plain words; shown in the dialog. */
+  const [limitProblem, setLimitProblem] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const gaps = useMemo(() => (open ? captionGaps(captions, duration) : []), [open, captions, duration]);
   const gapSeconds = gaps.reduce((sum, g) => sum + g.end - g.start, 0);
   const busy = progress !== null || starting;
 
+  /** Today's free caption minutes on a free Google key: false (and explains) when they don't cover the run. */
+  const minutesLeftFor = async (seconds: number | null) => {
+    setLimitProblem(null);
+    setStarting(true);
+    const problem = await dailyMinutesProblem(seconds);
+    setStarting(false);
+    setLimitProblem(problem);
+    return problem === null;
+  };
+
   const fill = async () => {
     if (!videoUrl) return;
+    // How much of the gaps is speech isn't known yet: only whether any minutes are left.
+    if (!(await minutesLeftFor(null))) return;
     const controller = new AbortController();
     abortRef.current = controller;
     try {
@@ -64,7 +79,9 @@ export function RegenerateCaptionsDialog({ open, onClose }: { open: boolean; onC
       if (added.length > 0) {
         useCaptionStore.getState().commit('Fill missing captions', (d) => ({ captions: sortCaptions([...d.captions, ...added]) }), { select: added[0]!.id });
       }
-      if (missing.length > 0) {
+      if (missing.length > 0 && isDailyLimitError(error)) {
+        addToast({ type: 'warning', title: 'Free caption minutes used up', message: stoppedByDailyLimit(added.length, 'captions', 'choose Regenerate → “Fill in missing captions”'), action: REMOVE_LIMIT_ACTION, duration: 15000 });
+      } else if (missing.length > 0) {
         const why = error ? ` (${await aiErrorMessage(error)})` : '';
         addToast({ type: added.length ? 'warning' : 'error', message: `Could not caption ${rangesLabel(missing)}${why}. ${added.length ? `${added.length} captions were added. ` : ''}Try again in a moment.` });
       } else if (added.length === 0) {
@@ -83,6 +100,7 @@ export function RegenerateCaptionsDialog({ open, onClose }: { open: boolean; onC
 
   const regenerateAll = async () => {
     if (!uuid) return;
+    if (!(await minutesLeftFor(duration))) return;
     setStarting(true);
     try {
       // Save what is open first, so nothing saved later overwrites the new captions.
@@ -97,7 +115,7 @@ export function RegenerateCaptionsDialog({ open, onClose }: { open: boolean; onC
   };
 
   return (
-    <Modal isOpen={open} onClose={() => !busy && onClose()} dismissible={!busy} title="Generate captions again" size="sm" className="ed-dialog">
+    <Modal isOpen={open} onClose={() => { if (busy) return; setLimitProblem(null); onClose(); }} dismissible={!busy} title="Generate captions again" size="sm" className="ed-dialog">
       <div className="ed-regen">
         {progress ? (
           <div className="ed-regen-progress" role="status">
@@ -117,6 +135,18 @@ export function RegenerateCaptionsDialog({ open, onClose }: { open: boolean; onC
           </div>
         ) : (
           <>
+            {limitProblem && (
+              <div className="ed-notice ed-regen-limit" role="alert">
+                <p><strong>Not enough free caption minutes today.</strong> {limitProblem}</p>
+                <button
+                  type="button"
+                  className="ed-btn is-sm"
+                  onClick={() => void flush().catch(() => undefined).finally(() => navigate(REMOVE_LIMIT_ACTION.href))}
+                >
+                  {REMOVE_LIMIT_ACTION.label}
+                </button>
+              </div>
+            )}
             <label className="ed-regen-field">
               <span className="ed-field-label">Spoken language</span>
               <select className="ed-input" value={language} disabled={busy} onChange={(e) => setLanguage(e.target.value as SpeechLanguage)}>

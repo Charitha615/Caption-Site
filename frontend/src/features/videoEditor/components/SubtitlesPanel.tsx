@@ -6,6 +6,7 @@ import { aiErrorMessage, aiService, type SpeechLanguage, type TextLanguage } fro
 import { generateSubtitles, toSrt, type MissingRange, type SubtitleProgress } from '../ai/subtitles';
 import { linesInGaps, uncoveredRanges } from '../ai/missingSpeech';
 import { soundingClips } from '../ai/timelineAudio';
+import { REMOVE_LIMIT_ACTION, dailyMinutesProblem, isDailyLimitError, stoppedByDailyLimit } from '../ai/dailyMinutes';
 import { clipEnd, formatTime, type Clip } from '../model';
 import { downloadBlob, fileBase } from '../sources';
 import { usePlan } from '../../../hooks/usePlan';
@@ -48,6 +49,13 @@ interface Fill {
   gapsOnly?: boolean;
 }
 
+/** Seconds of sound on the timeline (from the first sounding clip to the end of the last). */
+function soundSeconds(): number {
+  const { clips, tracks } = useVideoEditorStore.getState();
+  const sounding = soundingClips(clips, tracks);
+  return sounding.length ? Math.max(...sounding.map(clipEnd)) - Math.min(...sounding.map((c) => c.start)) : 0;
+}
+
 /** Where sound plays on the timeline but the track has no lines (gaps of a pause or more). */
 function uncaptioned(trackId: string): MissingRange[] {
   const { clips, tracks } = useVideoEditorStore.getState();
@@ -79,6 +87,14 @@ function AutoSubtitles({ replaceTrackId }: { replaceTrackId?: string }) {
   const generate = async (fill?: Fill) => {
     const s = useVideoEditorStore.getState();
     s.setPlaying(false);
+    // A free Google key has a few caption minutes a day: say so plainly before reading any sound.
+    // (Gaps: how much of them is speech isn't known yet, so only whether any minutes are left.)
+    const needed = fill?.gapsOnly ? null : fill ? fill.ranges.reduce((sum, r) => sum + r.end - r.start, 0) : soundSeconds();
+    const problem = await dailyMinutesProblem(needed);
+    if (problem) {
+      addToast({ type: 'warning', title: 'Not enough free caption minutes today', message: problem, action: REMOVE_LIMIT_ACTION, duration: 15000 });
+      return;
+    }
     const controller = new AbortController();
     setController(controller);
     try {
@@ -100,7 +116,10 @@ function AutoSubtitles({ replaceTrackId }: { replaceTrackId?: string }) {
       }
       setMissing(gaps.length && trackId ? { trackId, ranges: gaps } : null);
 
-      if (gaps.length) {
+      if (gaps.length && isDailyLimitError(error)) {
+        // Ran out of today's free minutes partway: the rest can be captioned after the reset.
+        addToast({ type: 'warning', title: 'Free caption minutes used up', message: stoppedByDailyLimit(lines.length, 'lines', 'press “Caption the missing parts”'), action: REMOVE_LIMIT_ACTION, duration: 15000 });
+      } else if (gaps.length) {
         const why = error ? ` (${await aiErrorMessage(error)})` : '';
         addToast({
           type: lines.length ? 'warning' : 'error',

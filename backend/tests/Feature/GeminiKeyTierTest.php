@@ -137,8 +137,44 @@ class GeminiKeyTierTest extends TestCase
         $usage->ensureCaptionMinutesRemain($user, 60);
 
         $this->expectException(UsageLimitExceededException::class);
-        $this->expectExceptionMessage("Google's free tier");
+        $this->expectExceptionMessage('This needs about 1 minute, but only 1 minute of today\'s 5 free caption minutes are left');
         $usage->ensureCaptionMinutesRemain($user, 61);
+    }
+
+    public function test_the_daily_limit_is_explained_in_plain_words_and_named_in_the_response(): void
+    {
+        $usage = app(UsageService::class);
+        $user = $this->withKey(User::AI_KEY_TIER_FREE);
+        $usage->record($user, UsageRecord::ACTION_CAPTION_GENERATION, 306, 'seconds'); // 5.1 minutes
+
+        try {
+            $usage->ensureCaptionMinutesRemain($user, 30);
+            $this->fail('Expected the daily limit.');
+        } catch (UsageLimitExceededException $e) {
+            $this->assertSame('free_key_caption_minutes_per_day', $e->limit);
+            $this->assertStringStartsWith('You have used all 5 free caption minutes for today. You get 5 more at ', $e->getMessage());
+            $this->assertStringContainsString('turn on billing for your Google API key', $e->getMessage());
+        }
+
+        // The app is told which limit it was, to explain it and offer the way out.
+        $this->actingAs($user)
+            ->postJson('/api/video-editor/ai/transcribe', [
+                'audio' => \Illuminate\Http\UploadedFile::fake()->createWithContent('part-1.wav', $this->wav(5)),
+                'language' => 'si',
+                'part' => 1,
+            ])
+            ->assertStatus(402)
+            ->assertJsonPath('code', 'usage_limit_exceeded')
+            ->assertJsonPath('limit', 'free_key_caption_minutes_per_day');
+    }
+
+    /** A silent mono 16 kHz WAV `seconds` long. */
+    private function wav(float $seconds): string
+    {
+        $samples = (int) round($seconds * 16000);
+        $data = str_repeat("\0\0", $samples);
+
+        return 'RIFF'.pack('V', 36 + strlen($data)).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 16000, 32000, 2, 16).'data'.pack('V', strlen($data)).$data;
     }
 
     public function test_a_key_with_billing_has_no_daily_caps_but_keeps_the_monthly_ones(): void

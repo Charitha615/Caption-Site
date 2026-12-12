@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { MemoryRouter } from 'react-router-dom';
 
-const account = vi.hoisted(() => ({ getAiKey: vi.fn(), saveAiKey: vi.fn(), verifyAiKey: vi.fn(), removeAiKey: vi.fn() }));
+const account = vi.hoisted(() => ({ getAiKey: vi.fn(), saveAiKey: vi.fn(), verifyAiKey: vi.fn(), removeAiKey: vi.fn(), getUsage: vi.fn() }));
 vi.mock('../services/accountService', () => ({ accountService: account }));
 
 import { AiKeyCard } from '../features/account/AiKeyCard';
@@ -44,6 +44,8 @@ describe('Google AI key card', () => {
 
     expect(account.saveAiKey).toHaveBeenCalledWith(KEY);
     expect(await screen.findByText('Verified')).toBeInTheDocument();
+    // "Plan & usage" is reloaded: the key decides the daily limits.
+    expect(account.getUsage).toHaveBeenCalled();
     expect(screen.getByText(/Key verified/)).toBeInTheDocument();
     expect(screen.queryByDisplayValue(KEY)).not.toBeInTheDocument();
     expect(screen.getByText('Saved key ending in')).toBeInTheDocument();

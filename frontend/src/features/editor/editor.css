@@ -2783,3 +2783,5 @@ select.ed-input {
 .ed-regen-progress { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .ed-regen-progress .ed-progress { width: 100%; }
 .ed-regen-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.ed-regen-limit { flex-direction: column; align-items: flex-start; line-height: 1.5; }
+.ed-regen-limit p { margin: 0; }

@@ -5,6 +5,7 @@ import { Input } from '../../components/Input/Input';
 import { ConfirmDialog } from '../../components/ConfirmDialog/ConfirmDialog';
 import { Skeleton } from '../../components/Skeleton/Skeleton';
 import { useAiKeyStore } from '../../stores/aiKeyStore';
+import { useUsageStore } from '../../stores/usageStore';
 import { useToastStore } from '../../stores/toastStore';
 import { accountService } from '../../services/accountService';
 import { fieldError, toAppError, type AppError } from '../../services/errors';
@@ -46,6 +47,12 @@ export const AiKeyCard: React.FC = () => {
     }
   }, [aiKey]);
 
+  /**
+   * The key decides the daily limits (free or paid Google tier, or Sinsub's key): reload "Plan &
+   * usage" after every change, so it shows the new tier and limits straight away.
+   */
+  const refreshUsage = () => void useUsageStore.getState().load(true).catch(() => undefined);
+
   const helpUrl = aiKey?.help_url ?? AI_STUDIO_URL;
   const showForm = !aiKey?.configured || editing;
 
@@ -57,6 +64,7 @@ export const AiKeyCard: React.FC = () => {
     try {
       const { aiKey: next, verification } = await accountService.saveAiKey(value.trim());
       set(next);
+      refreshUsage();
       setValue('');
       setEditing(false);
       setNotice({ tone: verification.result === 'valid' ? 'ok' : 'warn', text: verification.message });
@@ -74,6 +82,7 @@ export const AiKeyCard: React.FC = () => {
     try {
       const { aiKey: next, verification } = await accountService.verifyAiKey();
       set(next);
+      refreshUsage();
       setNotice({ tone: verification.result === 'valid' ? 'ok' : verification.result === 'invalid' ? 'error' : 'warn', text: verification.message });
     } catch (err) {
       setNotice({ tone: 'error', text: toAppError(err, 'Could not verify the key.').message });
@@ -86,6 +95,7 @@ export const AiKeyCard: React.FC = () => {
     setBusy('remove');
     try {
       set(await accountService.removeAiKey());
+      refreshUsage();
       setNotice(null);
       addToast({ type: 'info', message: 'Google API key removed.' });
     } finally {

@@ -197,6 +197,17 @@ class UsageService
         ];
     }
 
+    /** "2.8 minutes", "1 minute", "less than a minute". */
+    private static function minutesText(float $minutes): string
+    {
+        if ($minutes < 0.95) {
+            return 'less than a minute';
+        }
+        $rounded = round($minutes, 1);
+
+        return $rounded == 1.0 ? '1 minute' : rtrim(rtrim(number_format($rounded, 1), '0'), '.').' minutes';
+    }
+
     /** Captioning per Google day allowed on a free-tier own key; null = no such cap. */
     private function freeKeyDailyMinutes(User $user): ?int
     {
@@ -366,10 +377,15 @@ class UsageService
         if ($daily !== null) {
             $usedToday = $this->captionSecondsToday($user) / 60;
             if ($usedToday >= $daily || $usedToday + $seconds / 60 > $daily) {
+                $resets = GeminiQuota::googleDayEnd()->setTimezone('Asia/Colombo')->format('g:i A');
+                $left = max(0, $daily - $usedToday);
+                $needed = $seconds / 60;
+                $why = $usedToday >= $daily || $left < 0.1
+                    ? "You have used all {$daily} free caption minutes for today."
+                    : 'This needs about '.self::minutesText($needed).', but only '.self::minutesText($left)." of today's {$daily} free caption minutes are left.";
                 throw new UsageLimitExceededException(
-                    "Your Google API key is on Google's free tier, which allows about {$daily} caption minutes a day"
-                    .($usedToday > 0 ? ' (you have used '.round($usedToday, 1).' today)' : '').'. '
-                    .'It resets at '.GeminiQuota::googleDayEnd()->setTimezone('Asia/Colombo')->format('g:i A').' Sri Lanka time. Turn on billing for the key in Google AI Studio and press Verify to remove this limit, or upgrade to Pro.',
+                    $why." You get {$daily} more at {$resets} (Sri Lanka time). "
+                    .'To caption now, turn on billing for your Google API key in Google AI Studio and press Verify in your account, or upgrade to Pro.',
                     'free_key_caption_minutes_per_day',
                 );
             }

@@ -126,6 +126,11 @@ export const ProfilePage: React.FC = () => {
                 Turn on billing for the key, or upgrade to Pro, for full-quality captions without a daily limit.
               </p>
             )}
+            {usage.ai_key?.source === 'own_paid' && (
+              <p className="profile-card-sub">
+                Your Google key has billing turned on, so there is no daily caption limit. Google bills its use to your Google account.
+              </p>
+            )}
             {usage.ai_voices && <AiVoicesUsage voices={usage.ai_voices} />}
           </>
         ) : (
