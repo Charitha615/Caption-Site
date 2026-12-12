@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle, AlignHorizontalJustifyStart, Bug, ArrowLeft, Check, CloudOff, FilePlus2, Loader2, AudioLines, Bot, Captions, Camera, Copy, Download, FolderOpen, Magnet, Maximize2, Pause, Play, Redo2, Scissors,
   Shapes, SkipBack, Sparkles, Trash2, Type, Undo2, Unlink, UploadCloud, ZoomIn, ZoomOut, Eraser, RotateCcw, Cloud, ArrowLeftRight, Minimize2,
-  WandSparkles, History,
+  WandSparkles, History, Smartphone,
 } from 'lucide-react';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { Modal } from '../../components/Modal/Modal';
@@ -26,6 +26,7 @@ import { AudioPanel } from '../../features/videoEditor/components/AudioPanel';
 import { OPEN_SUBTITLES, SubtitlesPanel } from '../../features/videoEditor/components/SubtitlesPanel';
 import { AiToolsPanel } from '../../features/videoEditor/components/AiToolsPanel';
 import { KeepAlive } from '../../features/videoEditor/components/KeepAlive';
+import { usePhoneView } from '../../features/videoEditor/components/PhoneView';
 import { clearTaskValues, hasRunningTasks, useEditorTasks } from '../../features/videoEditor/tasks';
 import { ExportDialog } from '../../features/videoEditor/components/ExportDialog';
 import { PhoneNotice } from '../../features/videoEditor/components/PhoneNotice';
@@ -549,6 +550,7 @@ function Editor() {
   const dragDepth = useRef(0);
   const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes('Files');
   const hasMissing = useVideoEditorStore((s) => s.media.some((m) => m.missing));
+  const phoneView = usePhoneView((s) => s.platform !== null);
 
 
   return (
@@ -598,6 +600,23 @@ function Editor() {
         <div className="ve-topbar-spacer" />
         <button type="button" className="ve-reset-btn" onClick={() => setProjectsOpen(true)} disabled={!autosaveSupported()} title="Your saved videos, and project files">
           <FolderOpen size={15} aria-hidden="true" /> Projects
+        </button>
+        <button
+          type="button"
+          className={`ve-reset-btn${phoneView && aspect === '9:16' ? ' is-on' : ''}`}
+          aria-pressed={phoneView && aspect === '9:16'}
+          onClick={() => {
+            // The app screens are 9:16: switch to it first when the video is another shape.
+            if (aspect !== '9:16') {
+              setAspect('9:16');
+              usePhoneView.getState().show(usePhoneView.getState().last);
+            } else {
+              usePhoneView.getState().toggle();
+            }
+          }}
+          title="See how the video looks on TikTok, Reels and YouTube Shorts, with their buttons and text over it (not exported)"
+        >
+          <Smartphone size={14} aria-hidden="true" /> <span className="ve-hide-narrow">Phone view</span>
         </button>
         <button type="button" className="ve-reset-btn" onClick={() => setConfirmNew(true)} title="Clear the timeline or start a new video">
           <RotateCcw size={15} aria-hidden="true" /> Reset

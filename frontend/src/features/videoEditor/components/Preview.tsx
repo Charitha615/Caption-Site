@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Crop, Maximize2 } from 'lucide-react';
+import { PhoneViewOverlay } from './PhoneView';
 import { previewAudioContext, voiceChain } from '../audio';
 import { setRate } from '../exporter';
 import {
@@ -559,6 +560,7 @@ export function Preview() {
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
       />
+      <PhoneViewOverlay width={width} height={height} />
       {clips.length === 0 && (
         <div className="ve-stage-empty" style={{ width: width || undefined, height: height || undefined }}>
           <strong>Your video shows here</strong>
