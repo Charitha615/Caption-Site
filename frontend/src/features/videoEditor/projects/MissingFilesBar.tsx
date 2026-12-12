@@ -32,6 +32,7 @@ export function MissingFilesBar() {
       <FileSearch size={16} aria-hidden="true" />
       <span>
         <strong>{missing.length === 1 ? '1 file is' : `${missing.length} files are`} not on this device:</strong> {names}. Pick them to continue editing.
+        <small>Your edit is saved to your account, but videos, music and voice-overs stay on the device they were added on. Copy them to this device, or keep editing on the other one.</small>
       </span>
       <input
         ref={inputRef}

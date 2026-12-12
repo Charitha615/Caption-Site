@@ -16,6 +16,7 @@ import { usePlan } from '../../../hooks/usePlan';
 import { loadSubjectSegmenter } from '../../../utils/subjectMask';
 import { Section, Slider } from './ui';
 import { openSubtitles } from './subtitles/shared';
+import { TimeField } from './subtitles/SubtitleLines';
 
 /** "#rrggbb" part of a "#rrggbb" or "#rrggbbaa" colour (for colour pickers, which take no see-through part). */
 const hexOf = (colour: string) => (/^#[0-9a-f]{6}/i.test(colour) ? colour.slice(0, 7) : '#000000');
@@ -186,6 +187,96 @@ function JoinPicker({ clip, fromDuration }: { clip: Clip; fromDuration: number }
   );
 }
 
+/**
+ * When a news bar shows: the whole video, or from one time to another; all the time, or now and
+ * then (some seconds out of every few seconds).
+ */
+function TickerTiming({ clip }: { clip: Clip }) {
+  // The video's length without this bar (a bar past the end would otherwise count itself).
+  const videoEnd = useVideoEditorStore((s) => s.clips.reduce((max, c) => (c.id === clip.id ? max : Math.max(max, clipEnd(c))), 0));
+  const { setTextSpan, updateClip } = useVideoEditorStore.getState();
+  const ticker = clip.ticker!;
+  const end = clipEnd(clip);
+  const whole = videoEnd > 0 && clip.start < 0.05 && Math.abs(end - videoEnd) < 0.05;
+  const repeat = ticker.repeat ?? null;
+  return (
+    <>
+      <div className="ve-field">
+        <span>When it shows</span>
+        <div className="ve-chips">
+          <button type="button" className={whole ? 'is-on' : ''} aria-pressed={whole} disabled={videoEnd <= 0} onClick={() => setTextSpan(clip.id, 0, videoEnd)}>
+            Whole video
+          </button>
+          <button type="button" className={!whole ? 'is-on' : ''} aria-pressed={!whole} onClick={() => !whole || setTextSpan(clip.id, clip.start, Math.max(clip.start + 1, Math.min(end, clip.start + 10)))}>
+            From – to
+          </button>
+        </div>
+      </div>
+      <div className="ve-field-row">
+        <label className="ve-field is-inline">
+          <span>From</span>
+          <TimeField label="News bar starts at" value={clip.start} onCommit={(v) => setTextSpan(clip.id, v, Math.max(end, v + 1))} />
+        </label>
+        <label className="ve-field is-inline">
+          <span>To</span>
+          <TimeField label="News bar ends at" value={end} onCommit={(v) => setTextSpan(clip.id, Math.min(clip.start, Math.max(0, v - 1)), v)} />
+        </label>
+      </div>
+      <label className="ve-field is-inline">
+        <input
+          type="checkbox"
+          checked={repeat !== null}
+          onChange={(e) => updateClip(clip.id, { ticker: { repeat: e.target.checked ? { show: 10, every: 30 } : null } })}
+        />{' '}
+        <span>Show now and then</span>
+      </label>
+      {repeat && (
+        <>
+          <div className="ve-field-row">
+            <label className="ve-field is-inline">
+              <span>Show for</span>
+              <input
+                key={`${clip.id}-show-${repeat.show}`}
+                type="number"
+                className="ve-input ve-num-input"
+                min={2}
+                step={1}
+                defaultValue={repeat.show}
+                aria-label="Seconds the news bar shows each time"
+                onBlur={(e) => {
+                  const show = Math.max(2, Number(e.target.value) || repeat.show);
+                  if (show !== repeat.show) updateClip(clip.id, { ticker: { repeat: { show, every: Math.max(repeat.every, show + 1) } } });
+                }}
+              />
+              <span>s</span>
+            </label>
+            <label className="ve-field is-inline">
+              <span>every</span>
+              <input
+                key={`${clip.id}-every-${repeat.every}`}
+                type="number"
+                className="ve-input ve-num-input"
+                min={3}
+                step={1}
+                defaultValue={repeat.every}
+                aria-label="Seconds from one showing to the next"
+                onBlur={(e) => {
+                  const every = Math.max(repeat.show + 1, Number(e.target.value) || repeat.every);
+                  if (every !== repeat.every) updateClip(clip.id, { ticker: { repeat: { show: repeat.show, every } } });
+                }}
+              />
+              <span>s</span>
+            </label>
+          </div>
+          <p className="ve-panel-hint">
+            Shows for {repeat.show}s, hides, and comes back every {repeat.every}s between {formatTime(clip.start, false)} and {formatTime(end, false)}. The news starts from the edge each time.
+          </p>
+        </>
+      )}
+    </>
+  );
+}
+
 /** Settings of a news bar (a text clip with `ticker`). */
 function TickerSection({ clip, set }: { clip: Clip; set: (patch: ClipPatch) => void }) {
   const fonts = useVideoEditorStore((s) => s.fonts);
@@ -193,6 +284,7 @@ function TickerSection({ clip, set }: { clip: Clip; set: (patch: ClipPatch) => v
   const ticker = clip.ticker!;
   return (
     <Section title="News bar">
+      <TickerTiming clip={clip} />
       <label className="ve-field">
         <span>News</span>
         {/* key resets the draft when another clip is selected */}

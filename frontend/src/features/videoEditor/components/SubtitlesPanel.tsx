@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Captions, Download, Languages, Loader2, RotateCcw, Upload, Wand2, X } from 'lucide-react';
+import { ArrowRight, Captions, Download, Languages, Loader2, RefreshCw, RotateCcw, SearchCheck, Trash2, Upload, Wand2, X } from 'lucide-react';
+import { Modal } from '../../../components/Modal/Modal';
 import { useToastStore } from '../../../stores/toastStore';
 import { aiErrorMessage, aiService, type SpeechLanguage, type TextLanguage } from '../ai/aiService';
 import { generateSubtitles, toSrt, type MissingRange, type SubtitleProgress } from '../ai/subtitles';
+import { linesInGaps, uncoveredRanges } from '../ai/missingSpeech';
+import { soundingClips } from '../ai/timelineAudio';
 import { clipEnd, formatTime, type Clip } from '../model';
 import { downloadBlob, fileBase } from '../sources';
 import { usePlan } from '../../../hooks/usePlan';
@@ -13,7 +16,6 @@ import { SubtitleImportDialog } from './subtitles/SubtitleImportDialog';
 import { SubtitleLines } from './subtitles/SubtitleLines';
 import { SubtitleStyle } from './subtitles/SubtitleStyle';
 import { OPEN_SUBTITLES, linesOf, takeRequestedTab, toTxt, toVtt, type SubtitlesTab } from './subtitles/shared';
-import { Section } from './ui';
 
 export { OPEN_SUBTITLES };
 
@@ -38,9 +40,28 @@ function useToastError() {
 /** "0:35–1:08, 2:10–2:41" */
 const rangesLabel = (ranges: MissingRange[]) => ranges.map((r) => `${formatTime(r.start, false)}–${formatTime(r.end, false)}`).join(', ');
 
+/** Parts of the timeline to caption: failed parts of the last run, or (`gapsOnly`) every gap between lines. */
+interface Fill {
+  trackId: string;
+  ranges: MissingRange[];
+  /** The ranges are gaps between lines: silent ones are skipped, and lines that repeat an existing one are dropped. */
+  gapsOnly?: boolean;
+}
+
+/** Where sound plays on the timeline but the track has no lines (gaps of a pause or more). */
+function uncaptioned(trackId: string): MissingRange[] {
+  const { clips, tracks } = useVideoEditorStore.getState();
+  const sounding = soundingClips(clips, tracks);
+  if (sounding.length === 0) return [];
+  const from = Math.min(...sounding.map((c) => c.start));
+  const to = Math.max(...sounding.map(clipEnd));
+  return uncoveredRanges(linesOf(trackId), from, to);
+}
+
 function AutoSubtitles({ replaceTrackId }: { replaceTrackId?: string }) {
   const hasClips = useVideoEditorStore((s) => s.clips.some((c) => c.kind === 'video' || c.kind === 'audio'));
   const tracks = useVideoEditorStore((s) => s.tracks);
+  const lineCount = useVideoEditorStore((s) => (replaceTrackId ? s.clips.filter((c) => c.trackId === replaceTrackId).length : 0));
   const addToast = useToastStore((s) => s.addToast);
   // Kept in the task store, so generating carries on when the panel or the editor page is closed.
   const [language, setLanguage] = useTaskState<SpeechLanguage>('subs.auto.language', 'si');
@@ -49,26 +70,30 @@ function AutoSubtitles({ replaceTrackId }: { replaceTrackId?: string }) {
   const [missing, setMissing] = useTaskState<{ trackId: string; ranges: MissingRange[] } | null>('subs.auto.missing', null);
   /** Only Cancel stops a run, not closing the panel or the page. */
   const [controllerNow, setController] = useTaskState<AbortController | null>('subs.auto.controller', null);
+  const [asking, setAsking] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
-  /** Whole timeline, or (`fill`) only the missing stretches, merged into their track. */
-  const run = (fill?: { trackId: string; ranges: MissingRange[] }) => trackTask('Generating subtitles', () => generate(fill), { notify: false });
+  /** Whole timeline, or (`fill`) only some stretches, merged into their track. */
+  const run = (fill?: Fill) => trackTask('Generating subtitles', () => generate(fill), { notify: false });
 
-  const generate = async (fill?: { trackId: string; ranges: MissingRange[] }) => {
+  const generate = async (fill?: Fill) => {
     const s = useVideoEditorStore.getState();
     s.setPlaying(false);
     const controller = new AbortController();
     setController(controller);
     try {
-      const result = await generateSubtitles(s, language, setProgress, controller.signal, fill?.ranges);
+      const result = await generateSubtitles(s, language, setProgress, controller.signal, fill?.ranges, { skipSilence: fill?.gapsOnly });
       const { missing: gaps, error } = result;
       // As in Caption Studio, AI captions keep what the AI heard, to check and restore.
-      const lines = result.lines.map((l) => ({ ...l, original: { text: l.text, from: 'speech' as const } }));
+      let lines = result.lines.map((l) => ({ ...l, original: { text: l.text, from: 'speech' as const } }));
       if (controller.signal.aborted) return;
       let trackId = fill?.trackId ?? replaceTrackId;
       if (fill) {
+        const existing = linesOf(fill.trackId);
+        lines = linesInGaps(lines, existing);
         if (lines.length > 0) {
           const style = useVideoEditorStore.getState().clips.find((c) => c.trackId === fill.trackId)?.style;
-          trackId = useVideoEditorStore.getState().setSubtitles([...linesOf(fill.trackId), ...lines], { replaceTrackId: fill.trackId, style });
+          trackId = useVideoEditorStore.getState().setSubtitles([...existing, ...lines], { replaceTrackId: fill.trackId, style });
         }
       } else if (lines.length > 0) {
         trackId = useVideoEditorStore.getState().setSubtitles(lines, { replaceTrackId });
@@ -83,9 +108,13 @@ function AutoSubtitles({ replaceTrackId }: { replaceTrackId?: string }) {
           action: awayAction(),
         });
       } else if (lines.length === 0) {
-        addToast({ type: 'info', message: fill ? 'No speech was found in the missing parts.' : 'No speech was found on the timeline.', action: awayAction() });
+        addToast({
+          type: 'info',
+          message: fill?.gapsOnly ? 'No speech was found where lines are missing. The subtitles are complete.' : fill ? 'No speech was found in the missing parts.' : 'No speech was found on the timeline.',
+          action: awayAction(),
+        });
       } else {
-        addToast({ type: 'success', message: fill ? `${lines.length} lines added. The subtitles are complete.` : `${lines.length} subtitle lines added.`, action: awayAction() });
+        addToast({ type: 'success', message: fill ? `${lines.length} missing ${lines.length === 1 ? 'line' : 'lines'} added. Your other lines are unchanged.` : `${lines.length} subtitle lines added.`, action: awayAction() });
       }
     } catch (err) {
       if (!controller.signal.aborted) addToast({ type: 'error', message: await aiErrorMessage(err), action: awayAction() });
@@ -97,14 +126,20 @@ function AutoSubtitles({ replaceTrackId }: { replaceTrackId?: string }) {
 
   const busy = progress !== null;
   const gaps = missing && tracks.some((t) => t.id === missing.trackId) ? missing : null;
+  const languageField = (
+    <label className="ve-field">
+      <span>Spoken language</span>
+      <select className="ve-select" value={language} disabled={busy} onChange={(e) => setLanguage(e.target.value as SpeechLanguage)}>
+        {SPEECH_LANGUAGES.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+      </select>
+    </label>
+  );
+  const holes = asking && replaceTrackId ? uncaptioned(replaceTrackId) : [];
+  const holeSeconds = holes.reduce((sum, r) => sum + r.end - r.start, 0);
+
   return (
     <div className="ve-recorder">
-      <label className="ve-field">
-        <span>Spoken language</span>
-        <select className="ve-select" value={language} disabled={busy} onChange={(e) => setLanguage(e.target.value as SpeechLanguage)}>
-          {SPEECH_LANGUAGES.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
-        </select>
-      </label>
+      {!replaceTrackId && languageField}
       {busy ? (
         <>
           <div className="ve-progress" role="progressbar" aria-label="Subtitle progress" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.done}>
@@ -125,16 +160,92 @@ function AutoSubtitles({ replaceTrackId }: { replaceTrackId?: string }) {
               </button>
             </div>
           )}
-          <button type="button" className={gaps ? 've-secondary-btn' : 've-export'} onClick={() => void run()} disabled={!hasClips}>
-            <Captions size={16} aria-hidden="true" /> {replaceTrackId ? 'Generate again' : 'Generate subtitles'}
-          </button>
+          {replaceTrackId ? (
+            <div className="ve-field-row is-wrap">
+              <button type="button" className="ve-secondary-btn" onClick={() => setAsking(true)} disabled={!hasClips} title="Caption the parts without lines, or write every line again">
+                <RefreshCw size={14} aria-hidden="true" /> Regenerate…
+              </button>
+              <button type="button" className="ve-secondary-btn is-danger" onClick={() => setConfirmDelete(true)} disabled={lineCount === 0} title="Delete every line of these subtitles">
+                <Trash2 size={14} aria-hidden="true" /> Delete all
+              </button>
+            </div>
+          ) : (
+            <button type="button" className={gaps ? 've-secondary-btn' : 've-export'} onClick={() => void run()} disabled={!hasClips}>
+              <Captions size={16} aria-hidden="true" /> Generate subtitles
+            </button>
+          )}
         </>
       )}
-      <p className="ve-panel-hint">
-        {hasClips
-          ? 'The sound is sent to our server in short parts and written by Google AI, using your API key and caption minutes.'
-          : 'Add a video with sound or an audio clip first.'}
-      </p>
+      {!replaceTrackId && (
+        <p className="ve-panel-hint">
+          {hasClips
+            ? 'The sound is sent to our server in short parts and written by Google AI, using your API key and caption minutes.'
+            : 'Add a video with sound or an audio clip first.'}
+        </p>
+      )}
+
+      {replaceTrackId && (
+        <Modal isOpen={asking} onClose={() => setAsking(false)} title="Generate subtitles again" size="sm">
+          <div className="ve-reset-options">
+            {languageField}
+            <button
+              type="button"
+              className="ve-reset-option"
+              disabled={holes.length === 0}
+              onClick={() => {
+                setAsking(false);
+                void run({ trackId: replaceTrackId, ranges: holes, gapsOnly: true });
+              }}
+            >
+              <SearchCheck size={18} aria-hidden="true" />
+              <span>
+                <strong>Fill in missing subtitles</strong>
+                <small>
+                  {holes.length === 0
+                    ? 'Every part with sound already has lines.'
+                    : `Keeps your lines and edits. Listens only to the ${holes.length} ${holes.length === 1 ? 'gap' : 'gaps'} without lines (${formatTime(holeSeconds, false)} in all); silent gaps are skipped and cost nothing.`}
+                </small>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="ve-reset-option is-danger"
+              onClick={() => {
+                setAsking(false);
+                void run();
+              }}
+            >
+              <RefreshCw size={18} aria-hidden="true" />
+              <span>
+                <strong>Regenerate everything</strong>
+                <small>Writes every line again from the sound and replaces all {lineCount} lines, with your edits. Uses caption minutes for the whole video. Undo with Ctrl+Z.</small>
+              </span>
+            </button>
+            <p className="ve-panel-hint">The sound is sent to our server in short parts and written by Google AI, using your API key and caption minutes.</p>
+          </div>
+        </Modal>
+      )}
+      {replaceTrackId && (
+        <Modal isOpen={confirmDelete} onClose={() => setConfirmDelete(false)} title="Delete all subtitles?" size="sm">
+          <div className="ve-reset-options">
+            <p className="ve-panel-hint">Deletes all {lineCount} lines of this subtitles track. You can then generate or import new ones. Undo with Ctrl+Z.</p>
+            <div className="ve-modal-actions">
+              <button type="button" className="ve-secondary-btn" onClick={() => setConfirmDelete(false)}>Keep them</button>
+              <button
+                type="button"
+                className="ve-export is-danger"
+                onClick={() => {
+                  setConfirmDelete(false);
+                  setMissing(null);
+                  useVideoEditorStore.getState().deleteSubtitles(replaceTrackId);
+                }}
+              >
+                <Trash2 size={16} aria-hidden="true" /> Delete all
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -298,9 +409,7 @@ export function SubtitlesPanel() {
   return (
     <div className="ve-panel">
       {active ? (
-        <Section title="Auto subtitles" defaultOpen={false}>
-          <AutoSubtitles replaceTrackId={active.id} />
-        </Section>
+        <AutoSubtitles replaceTrackId={active.id} />
       ) : (
         <>
           <h2 className="ve-panel-title">Auto subtitles</h2>

@@ -18,6 +18,8 @@
   /* Native parts (dropdown lists, scrollbars, pickers) drawn dark too, so their text shows. */
   color-scheme: dark;
 }
+/* The "files not on this device" bar takes its own row under the top bar, so the preview keeps the big row. */
+.ve.has-missing { grid-template-rows: 52px auto minmax(0, 1fr) 48px minmax(150px, 34vh); }
 /* Dropdown options: light text on the dark surface (macOS otherwise shows white text on a white list). */
 .ve option, .ve optgroup { background-color: var(--editor-surface); color: var(--editor-text); }
 /* Every text box uses the editor's colours, whatever the page or system theme. */
@@ -721,6 +723,8 @@ button.ve-cloud { border: 0; background: none; font: inherit; cursor: pointer; }
 .ve-projects-actions, .ve-projects-confirm { display: flex; align-items: center; gap: 6px; flex: none; font-size: 0.8rem; }
 .ve-projects-open-tag { padding: 3px 8px; border-radius: 999px; background: var(--ve-accent); color: #fff; font-size: 0.72rem; font-weight: 700; }
 .ve-secondary-btn.is-danger { border-color: #ef4444; color: #fca5a5; }
+.ve-export.is-danger { background: #dc2626; }
+.ve-export.is-danger:hover:not(:disabled) { background: #b91c1c; }
 
 /* Files not on this device */
 .ve-missing-bar {
@@ -728,6 +732,7 @@ button.ve-cloud { border: 0; background: none; font: inherit; cursor: pointer; }
   background: rgba(251, 191, 36, 0.12); color: #fde68a; border-bottom: 1px solid rgba(251, 191, 36, 0.3); font-size: 0.84rem;
 }
 .ve-missing-bar span { flex: 1; min-width: 200px; }
+.ve-missing-bar small { display: block; margin-top: 2px; color: rgba(253, 230, 138, 0.8); font-size: 0.76rem; }
 .ve-media-item.is-missing .ve-media-thumb { opacity: 0.45; }
 .ve-missing-tag { display: block; color: #fbbf24; font-size: 0.7rem; font-weight: 700; }
 
@@ -853,6 +858,7 @@ button.ve-cloud { border: 0; background: none; font: inherit; cursor: pointer; }
 .ve-sub-timing { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; border-top: 1px dashed var(--ve-line); }
 .ve-sub-timing-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 6px; font-size: 0.72rem; color: var(--ve-muted); }
 .ve-sub-timing-row .ve-icon-btn { width: 26px; height: 26px; }
+.ve-num-input { width: 64px; height: 28px; padding: 0 8px; font-size: 0.8rem; }
 .ve-time-input { height: 28px; padding: 0 8px; font-size: 0.76rem; font-variant-numeric: tabular-nums; }
 .ve-chips.is-tight { flex-wrap: nowrap; gap: 4px; }
 .ve-chips.is-tight button { padding: 3px 7px; font-size: 0.7rem; }

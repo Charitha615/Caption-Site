@@ -5,7 +5,7 @@ import { traceShape } from './shapes';
 import { drawBehindSubject } from '../../utils/subjectMask';
 import { drawLookText } from './captionCanvas';
 import {
-  STABILIZE_ZOOM, clipEnd, fadeLevel, fontCss, tickerSegments, type TickerStyle, joinLength, joinPartner, sourceTime, spokenWordIndex, transformAt, type AspectRatio, type Clip, type Fill, type ShapeStyle, type Track, type Transform, type Transition,
+  STABILIZE_ZOOM, clipEnd, fadeLevel, fontCss, tickerLocalTime, tickerSegments, type TickerStyle, joinLength, joinPartner, sourceTime, spokenWordIndex, transformAt, type AspectRatio, type Clip, type Fill, type ShapeStyle, type Track, type Transform, type Transition,
 } from './model';
 
 /**
@@ -316,6 +316,9 @@ const TICKER_LOOP_GAP = 3;
  */
 function drawTicker(ctx: CanvasRenderingContext2D, clip: Clip, ticker: TickerStyle, tf: Transform, t: number, w: number, h: number, px: number, extraFilter: string) {
   const style = clip.style!;
+  // A bar that shows now and then is hidden between its showings.
+  const local = tickerLocalTime(ticker, t - clip.start);
+  if (local === null) return;
   const k = px * tf.scale;
   const size = style.fontSize * k;
   const barH = Math.max(ticker.height * k, size * 1.2);
@@ -349,7 +352,7 @@ function drawTicker(ctx: CanvasRenderingContext2D, clip: Clip, ticker: TickerSty
     const widths = segments.map((seg) => ctx.measureText(seg.text).width);
     const textW = widths.reduce((a, b) => a + b, 0);
     const unit = textW + size * TICKER_LOOP_GAP;
-    const shift = Math.max(0, t - clip.start) * ticker.speed * k;
+    const shift = local * ticker.speed * k;
     // Where the first copy starts: entering at the right edge (moving left) or at the left edge (moving right).
     const first = ticker.direction === 'right' ? areaLeft - textW + shift : w - shift;
     const step = ticker.direction === 'right' ? -unit : unit;

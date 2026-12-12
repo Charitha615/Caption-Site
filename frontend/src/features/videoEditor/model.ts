@@ -316,6 +316,27 @@ export interface TickerStyle {
   direction: 'left' | 'right';
   /** Bar height, for a frame whose short side is 1080 px. */
   height: number;
+  /** Shown now and then instead of all the time: `show` seconds out of every `every` seconds. */
+  repeat?: TickerRepeat | null;
+}
+
+export interface TickerRepeat {
+  /** Seconds the bar stays up each time. */
+  show: number;
+  /** Seconds from one showing to the next (at least `show`). */
+  every: number;
+}
+
+/**
+ * Seconds the news has been scrolling at `t` (in clip time from its start), or null while a
+ * repeating bar is hidden. Each showing starts the news again from the edge.
+ */
+export function tickerLocalTime(ticker: TickerStyle, sinceStart: number): number | null {
+  const t = Math.max(0, sinceStart);
+  const r = ticker.repeat;
+  if (!r || r.every <= r.show) return t;
+  const into = t % r.every;
+  return into < r.show ? into : null;
 }
 
 export const DEFAULT_TICKER: TickerStyle = {

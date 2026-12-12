@@ -2,7 +2,8 @@ import axios from 'axios';
 import { clipEnd, type Clip, type MediaItem, type Track } from '../model';
 import type { SubtitleLine } from '../store';
 import { aiService, type SpeechLanguage } from './aiService';
-import { SPEECH_RATE, mixTimeline, partWav, splitAtPauses } from './timelineAudio';
+import { SPEECH_RATE, mixTimeline, partWav, splitAtPauses, type AudioPart } from './timelineAudio';
+import { speechParts } from './missingSpeech';
 
 const LEAD_IN = 1;
 /** Parts sent at the same time. */
@@ -41,6 +42,20 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /**
+ * Transcribes parts of a sound, part by part on the server, ~30 s each. A part that fails for a
+ * passing reason is tried again; one that still fails is reported in `missing`, and every part that
+ * worked is kept. A refusal (out of minutes, plan) stops the rest and comes back as `error`.
+ */
+export async function transcribeParts(
+  parts: AudioPart[],
+  language: SpeechLanguage,
+  onProgress: (p: SubtitleProgress) => void,
+  signal: AbortSignal,
+): Promise<{ lines: SubtitleLine[]; missing: MissingRange[]; error?: unknown }> {
+  return runParts(parts, language, onProgress, signal);
+}
+
+/**
  * Subtitles for everything heard on the timeline (or only the given ranges): the sound is mixed in
  * the browser, cut into ~30 s parts at pauses and transcribed part by part on the server. A part
  * that fails for a passing reason is tried again; one that still fails is reported in `missing`,
@@ -53,12 +68,25 @@ export async function generateSubtitles(
   onProgress: (p: SubtitleProgress) => void,
   signal: AbortSignal,
   only?: MissingRange[],
+  opts: { skipSilence?: boolean } = {},
 ): Promise<{ lines: SubtitleLine[]; missing: MissingRange[]; error?: unknown }> {
   onProgress({ phase: 'mixing', done: 0, total: 1 });
   const samples = await mixTimeline(scene.clips, scene.tracks, scene.media);
   const parts = only
-    ? only.map((r) => ({ offset: r.start, samples: samples.subarray(Math.round(r.start * SPEECH_RATE), Math.round(r.end * SPEECH_RATE)) })).filter((p) => p.samples.length > 0)
+    ? opts.skipSilence
+      // Gaps between captions: only the ones with speech in them, without their silent edges.
+      ? speechParts(samples, SPEECH_RATE, only)
+      : only.map((r) => ({ offset: r.start, samples: samples.subarray(Math.round(r.start * SPEECH_RATE), Math.round(r.end * SPEECH_RATE)) })).filter((p) => p.samples.length > 0)
     : splitAtPauses(samples, SPEECH_RATE);
+  return runParts(parts, language, onProgress, signal);
+}
+
+async function runParts(
+  parts: AudioPart[],
+  language: SpeechLanguage,
+  onProgress: (p: SubtitleProgress) => void,
+  signal: AbortSignal,
+): Promise<{ lines: SubtitleLine[]; missing: MissingRange[]; error?: unknown }> {
   const results: SubtitleLine[][] = parts.map(() => []);
   const failed = parts.map(() => false);
   let done = 0;
@@ -71,6 +99,7 @@ export async function generateSubtitles(
 
   const transcribe = async (n: number) => {
     const part = parts[n]!;
+    // Parts are always at the speech rate (the timeline's mix, or Caption Studio's decoded video).
     const wav = partWav(part.samples, SPEECH_RATE, LEAD_IN);
     for (let attempt = 0; ; attempt++) {
       try {

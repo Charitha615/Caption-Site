@@ -48,7 +48,7 @@ function TickerSection() {
   return (
     <>
       <h2 className="ve-panel-title">News bar</h2>
-      <p className="ve-panel-hint">A bar with scrolling news, from the playhead to the end. Put *stars* around words to highlight them; change the words, colours and speed on the right.</p>
+      <p className="ve-panel-hint">A bar with scrolling news, from the playhead to the end. Put *stars* around words to highlight them; change the words, colours, speed and when it shows (whole video, from – to, or now and then) on the right.</p>
       <div className="ve-tile-grid">
         {TICKERS.map((preset) => {
           const t = { ...DEFAULT_TICKER, ...preset.ticker };

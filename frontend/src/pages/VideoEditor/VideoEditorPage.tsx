@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle, AlignHorizontalJustifyStart, Bug, ArrowLeft, Check, CloudOff, FilePlus2, Loader2, AudioLines, Bot, Captions, Camera, Copy, Download, FolderOpen, Magnet, Maximize2, Pause, Play, Redo2, Scissors,
   Shapes, SkipBack, Sparkles, Trash2, Type, Undo2, Unlink, UploadCloud, ZoomIn, ZoomOut, Eraser, RotateCcw, Cloud, ArrowLeftRight, Minimize2,
-  WandSparkles,
+  WandSparkles, History,
 } from 'lucide-react';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { Modal } from '../../components/Modal/Modal';
@@ -165,6 +165,13 @@ interface EditorSession {
   onHide: () => void;
 }
 let session: EditorSession | null = null;
+/** The video reopened from this browser, until the user says whether to carry on with it. */
+interface Reopened {
+  name: string;
+  clips: number;
+  inAccount: boolean;
+}
+let reopened: Reopened | null = null;
 /** The save status, and the page that shows it (none while the editor page is closed). */
 let saveStatus: SaveStatus = 'idle';
 let showSaveStatus: (status: SaveStatus) => void = () => undefined;
@@ -185,7 +192,9 @@ function openSession(): EditorSession {
     .then((found) => {
       if (found && live()) {
         setSaveStatus('saved');
-        useToastStore.getState().addToast({ type: 'info', message: 'Opened your last video. It is saved in this browser.' });
+        const s = useVideoEditorStore.getState();
+        // Asked once the editor shows: carry on with it, or start another video.
+        if (s.clips.length > 0) reopened = { name: s.name, clips: s.clips.length, inAccount: !!s.projectUuid };
       }
     })
     .catch((err) => console.warn('Could not open the saved video', err))
@@ -202,6 +211,7 @@ function closeSession() {
   const closing = session;
   if (!closing) return;
   session = null;
+  reopened = null;
   saveStatus = 'idle';
   document.removeEventListener('visibilitychange', closing.onHide);
   const clear = () => {
@@ -440,6 +450,24 @@ function useOpenSavedProject(ready: boolean, openOnline: (uuid: string) => Promi
   };
 }
 
+/**
+ * When the editor opens on a video saved in this browser, asks whether to carry on with it, open
+ * another project, or start a new video. Not asked when a link already says which project to open.
+ */
+function useReopenedPrompt(ready: boolean) {
+  const [params] = useSearchParams();
+  const linked = params.has(FROM_CAPTIONS_PARAM) || params.has(OPEN_VIDEO_PROJECT_PARAM);
+  const [prompt, setPrompt] = useState<Reopened | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    const found = reopened;
+    reopened = null;
+    if (found && !linked) setPrompt(found);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
+  return { prompt, close: () => setPrompt(null) };
+}
+
 function togglePlay() {
   const s = useVideoEditorStore.getState();
   const end = totalDuration(s.clips);
@@ -479,6 +507,7 @@ function Editor() {
     addToast({ type: 'success', message: `Opened “${project.name}”.` });
   };
   const openSaved = useOpenSavedProject(ready, openOnline);
+  const welcome = useReopenedPrompt(ready);
   const downloadProject = async () => {
     const blob = await packProjectFile();
     downloadBlob(blob, projectFileName(useVideoEditorStore.getState().name));
@@ -519,11 +548,12 @@ function Editor() {
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
   const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes('Files');
+  const hasMissing = useVideoEditorStore((s) => s.media.some((m) => m.missing));
 
 
   return (
     <div
-      className="ve editor-theme"
+      className={`ve editor-theme${hasMissing ? ' has-missing' : ''}`}
       onDragEnter={(e) => {
         if (!hasFiles(e)) return;
         dragDepth.current++;
@@ -719,6 +749,57 @@ function Editor() {
           <Loader2 size={22} className="ve-spin" aria-hidden="true" /> Opening your last video…
         </div>
       )}
+      <Modal isOpen={welcome.prompt !== null} onClose={welcome.close} title="Welcome back" size="sm">
+        {welcome.prompt && (
+          <div className="ve-reset-options">
+            <button type="button" className="ve-reset-option" onClick={welcome.close} autoFocus>
+              <History size={18} aria-hidden="true" />
+              <span>
+                <strong>Continue “{welcome.prompt.name}”</strong>
+                <small>Pick up where you left off ({welcome.prompt.clips} {welcome.prompt.clips === 1 ? 'clip' : 'clips'} on the timeline).</small>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="ve-reset-option"
+              disabled={!autosaveSupported()}
+              onClick={() => {
+                welcome.close();
+                setProjectsOpen(true);
+              }}
+            >
+              <FolderOpen size={18} aria-hidden="true" />
+              <span>
+                <strong>Open another project</strong>
+                <small>Your videos saved to your account, or a project file.</small>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="ve-reset-option"
+              onClick={() => {
+                welcome.close();
+                void startNew();
+              }}
+            >
+              <FilePlus2 size={18} aria-hidden="true" />
+              <span>
+                <strong>Start a new video</strong>
+                <small>
+                  {welcome.prompt.inAccount
+                    ? `“${welcome.prompt.name}” stays in your account under Projects. Its files are cleared from this browser, so you pick them again when you reopen it.`
+                    : `“${welcome.prompt.name}” is not saved to your account and will be removed. Download its project file first to keep it.`}
+                </small>
+              </span>
+            </button>
+            {!welcome.prompt.inAccount && (
+              <button type="button" className="ve-link-btn" onClick={() => void downloadProject()}>
+                <Download size={13} aria-hidden="true" /> Download its project file
+              </button>
+            )}
+          </div>
+        )}
+      </Modal>
       <Modal isOpen={confirmNew} onClose={() => setConfirmNew(false)} title="Reset the video" size="sm">
         <div className="ve-reset-options">
           <button

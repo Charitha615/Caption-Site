@@ -11,7 +11,7 @@ import { lookFor } from '../../subtitleLook';
 import { MAX_CPS, parseTime } from './shared';
 
 /** A time you can type ("1:23.4"); applied on Enter or when leaving the field. */
-function TimeField({ label, value, onCommit }: { label: string; value: number; onCommit: (v: number) => void }) {
+export function TimeField({ label, value, onCommit }: { label: string; value: number; onCommit: (v: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     if (draft === null) return;

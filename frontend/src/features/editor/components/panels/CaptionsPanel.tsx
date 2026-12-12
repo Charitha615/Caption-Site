@@ -1,5 +1,5 @@
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Copy, Plus, Scissors, Search, Trash2, Upload, X } from 'lucide-react';
+import { AlertCircle, Copy, Plus, RefreshCw, Scissors, Search, Trash2, Upload, X } from 'lucide-react';
 import { useCaptionStore } from '../../../../stores/editor/captionStore';
 import { useEditorStore } from '../../../../stores/editor/editorStore';
 import { useActiveCaptionId } from '../../../../stores/editor/selectors';
@@ -13,6 +13,8 @@ import { captionsToSrt } from '../../utils/importCaptions';
 import { useToastStore } from '../../../../stores/toastStore';
 import { countGraphemes, LANGUAGE_LABELS } from '../../utils/unicode';
 import { VirtualList, type VirtualListHandle } from './VirtualList';
+import { useEditorProjectStore } from '../../../../stores/editor/editorProjectStore';
+import { DeleteAllCaptionsDialog, RegenerateCaptionsDialog } from '../dialogs/CaptionActionsDialogs';
 
 const ROW_HEIGHT = 108;
 
@@ -93,6 +95,8 @@ export const CaptionsPanel = memo(function CaptionsPanel() {
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const listRef = useRef<VirtualListHandle>(null);
+  const [dialog, setDialog] = useState<'regenerate' | 'delete' | null>(null);
+  const isDemo = useEditorProjectStore((s) => s.isDemo);
 
   const rows = useMemo(() => {
     const q = deferredQuery.trim().normalize('NFC').toLowerCase();
@@ -159,6 +163,24 @@ export const CaptionsPanel = memo(function CaptionsPanel() {
           >
             <Copy size={14} aria-hidden="true" /> Copy all
           </button>
+          <button
+            type="button"
+            className="ed-btn"
+            disabled={isDemo}
+            onClick={() => setDialog('regenerate')}
+            data-tip="Generate captions again: fill in only the missing ones, or write them all again"
+          >
+            <RefreshCw size={14} aria-hidden="true" /> Regenerate
+          </button>
+          <button
+            type="button"
+            className="ed-btn is-danger"
+            disabled={captions.length === 0}
+            onClick={() => setDialog('delete')}
+            data-tip="Delete every caption (undo with Ctrl+Z)"
+          >
+            <Trash2 size={14} aria-hidden="true" /> Delete all
+          </button>
         </div>
       </div>
       <div className="ed-captions-meta">
@@ -199,6 +221,8 @@ export const CaptionsPanel = memo(function CaptionsPanel() {
           renderRow={renderRow}
         />
       )}
+      <RegenerateCaptionsDialog open={dialog === 'regenerate'} onClose={() => setDialog(null)} />
+      <DeleteAllCaptionsDialog open={dialog === 'delete'} onClose={() => setDialog(null)} />
     </div>
   );
 });

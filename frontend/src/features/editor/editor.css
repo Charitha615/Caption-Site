@@ -2761,3 +2761,25 @@ select.ed-input {
   background: var(--ed-primary);
   color: #fff;
 }
+
+/* Captions panel: "Add" across the top, then the other actions two by two. */
+.ed-captions-actions .ed-btn.is-primary { grid-column: 1 / -1; }
+
+/* Generate captions again / delete all */
+.ed-regen { display: flex; flex-direction: column; gap: 12px; }
+.ed-regen-field { display: flex; flex-direction: column; gap: 6px; }
+.ed-regen-option {
+  display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 12px 14px; text-align: left;
+  border: 1px solid var(--ed-border-strong); border-radius: 10px; background: transparent; color: var(--ed-text-strong);
+  font: inherit; cursor: pointer;
+}
+.ed-regen-option > svg { flex: none; margin-top: 2px; color: var(--ed-accent); }
+.ed-regen-option span { display: flex; flex-direction: column; gap: 4px; }
+.ed-regen-option small { color: var(--ed-muted); font-size: 0.8rem; line-height: 1.45; }
+.ed-regen-option:hover:not(:disabled) { border-color: var(--ed-accent); background: var(--ed-accent-soft); }
+.ed-regen-option.is-danger > svg { color: var(--ed-danger); }
+.ed-regen-option.is-danger:hover:not(:disabled) { border-color: rgba(248, 113, 113, 0.45); background: rgba(248, 113, 113, 0.08); }
+.ed-regen-option:disabled { opacity: 0.5; cursor: default; }
+.ed-regen-progress { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.ed-regen-progress .ed-progress { width: 100%; }
+.ed-regen-actions { display: flex; justify-content: flex-end; gap: 8px; }

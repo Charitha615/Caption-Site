@@ -162,6 +162,8 @@ export interface VideoEditorState extends Snapshot {
   /** Live update while dragging (no history entry; call `commit` first). */
   moveClip: (id: string, start: number, trackId?: string) => void;
   trimClip: (id: string, edge: 'start' | 'end', time: number) => void;
+  /** Places a text clip (e.g. a news bar) from `start` to `end`, as one undo step. */
+  setTextSpan: (id: string, start: number, end: number) => void;
   updateClip: (id: string, patch: ClipPatch) => void;
   /** Applies the same change to every clip of the given kinds (e.g. a filter to all pictures). */
   updateAll: (kinds: Clip['kind'][], patch: ClipPatch) => void;
@@ -198,6 +200,8 @@ export interface VideoEditorState extends Snapshot {
    * Restyles every clip on a subtitles track (all subtitle tracks when no id is given). Calls with the
    * same `mergeKey` close together (a slider drag) share one undo step.
    */
+  /** Deletes every line of a subtitles track, and the track (one undo step). Another subtitles track shows instead. */
+  deleteSubtitles: (trackId: string) => void;
   styleSubtitles: (style: StylePatch, trackId?: string, mergeKey?: string) => void;
   /** Restyles some subtitle lines only (see `styleSubtitles` for `mergeKey`). */
   styleLines: (ids: string[], style: StylePatch, mergeKey?: string) => void;
@@ -563,6 +567,17 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
       });
     },
 
+    setTextSpan: (id, start, end) => {
+      const clip = get().clips.find((c) => c.id === id);
+      if (!clip || clip.kind !== 'text') return;
+      const from = Math.max(0, start);
+      const duration = Math.max(MIN_CLIP_DURATION, end - from);
+      if (Math.abs(clip.start - from) < 1e-3 && Math.abs(clip.duration - duration) < 1e-3) return;
+      record();
+      lastEdit = { id: '', at: 0 };
+      mapClip(id, (c) => ({ ...c, start: from, duration, fadeIn: Math.min(c.fadeIn, duration), fadeOut: Math.min(c.fadeOut, duration) }));
+    },
+
     updateClip: (id, patch) => {
       const now = Date.now();
       if (lastEdit.id !== id || now - lastEdit.at > EDIT_MERGE_MS) record();
@@ -785,6 +800,27 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
         });
       set((s) => ({ clips: [...s.clips.filter((c) => c.trackId !== id), ...placed], selectedId: null }));
       return id;
+    },
+
+    deleteSubtitles: (trackId) => {
+      const track = get().tracks.find((t) => t.id === trackId);
+      if (!track?.subtitles) return;
+      record();
+      lastEdit = { id: '', at: 0 };
+      set((s) => {
+        const tracks = s.tracks.filter((t) => t.id !== trackId);
+        // Show the next subtitles track, if there is one and none is showing.
+        const next = tracks.find((t) => t.subtitles);
+        const shown = tracks.some((t) => t.subtitles && !t.hidden);
+        const clips = s.clips.filter((c) => c.trackId !== trackId);
+        const gone = new Set(s.clips.filter((c) => c.trackId === trackId).map((c) => c.id));
+        return {
+          tracks: next && !shown ? tracks.map((t) => (t.id === next.id ? { ...t, hidden: false } : t)) : tracks,
+          clips,
+          selectedId: s.selectedId && gone.has(s.selectedId) ? null : s.selectedId,
+          selectedIds: s.selectedIds.filter((id) => !gone.has(id)),
+        };
+      });
     },
 
     styleSubtitles: (style, trackId, mergeKey) => {
