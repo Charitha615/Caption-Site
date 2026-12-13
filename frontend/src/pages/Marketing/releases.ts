@@ -29,6 +29,26 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.2.0',
+    date: '2026-12-14',
+    title: 'Turn long videos into Shorts',
+    description: 'Sinsub 1.2: make Shorts from a long video, auto-reframe 16:9 to 9:16 so the speaker stays in shot, remove “um” and “uh”, and a better caption editor on phones.',
+    intro: 'Version 1.2 helps you get more out of one long video. Sinsub finds the best moments, turns them into vertical Shorts that follow the speaker, and cleans up filler words, all inside the video editor.',
+    added: [
+      { title: 'Long video to Shorts', text: 'Sinsub reads your subtitles and picks the best moments for Shorts, each with a score and a hook line. Choose how many and how long (15–30, 30–60 or 60–90 seconds), then open one to edit or export them all. You can also make a highlight reel. Pro and Unlimited.' },
+      { title: 'Auto-reframe', text: 'Change a 16:9 video to 9:16, 1:1 or 4:5 and the frame follows the person speaking, moving smoothly and cutting cleanly at scene changes. It runs in your browser, so your video is not uploaded for it. Pro and Unlimited.' },
+      { title: 'Remove filler words', text: 'Find “um”, “uh”, “like” and their Sinhala sounds in your subtitles, tick the ones to remove and cut them from the video in one step. Subtitle lines are shortened to match. Free for everyone.' },
+      { title: 'Hook titles for Shorts', text: 'Each Short can start with a bold hook line on screen for the first three seconds, written from what is said in the clip.' },
+    ],
+    improved: [
+      { title: 'Caption editor on phones', text: 'The phone layout has an Export button in the header and a new More tab with templates, media and settings. The play controls and header fit small screens better.' },
+      { title: 'Better fit on small screens', text: 'The top bar, Projects page and project page now fit phones without sideways scrolling, and each page shows its own title.' },
+    ],
+    fixed: [
+      { title: 'Cutting inside a subtitle line', text: 'Cutting part of the video inside a subtitle line now shortens that line instead of leaving two copies of the same text.' },
+    ],
+  },
+  {
     version: '1.1.0',
     date: '2026-12-10',
     title: 'Every caption style, right inside the video editor',

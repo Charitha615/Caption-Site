@@ -133,7 +133,7 @@ export const Navbar: React.FC<NavbarProps> = ({ title = 'Dashboard', onMenuClick
 
         <NotificationBell />
 
-        <button type="button" className="navbar-action-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" onClick={onHelpClick} data-tour="help">
+        <button type="button" className="navbar-action-btn navbar-help-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" onClick={onHelpClick} data-tour="help">
           <HelpCircle size={18} aria-hidden="true" />
         </button>
 

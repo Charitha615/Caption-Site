@@ -1,6 +1,6 @@
 import React from 'react';
 import type { NavigateFunction } from 'react-router-dom';
-import { AlertTriangle, BadgeCheck, Bell, CheckCircle2, Crown, Film, Gift, Lightbulb, Megaphone, PartyPopper, Sparkles, XCircle } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, Banknote, Bell, Bug, CheckCircle2, Crown, Film, Gift, Lightbulb, Megaphone, PartyPopper, Sparkles, UserPlus, XCircle } from 'lucide-react';
 import type { AppNotification } from '../../services/notificationService';
 
 const ICONS: Record<string, { icon: React.ReactNode; tone: string }> = {
@@ -11,6 +11,10 @@ const ICONS: Record<string, { icon: React.ReactNode; tone: string }> = {
   render: { icon: <Film size={16} />, tone: 'is-good' },
   render_failed: { icon: <AlertTriangle size={16} />, tone: 'is-bad' },
   issue_resolved: { icon: <CheckCircle2 size={16} />, tone: 'is-good' },
+  // To admins: work waiting for them.
+  admin_payment: { icon: <Banknote size={16} />, tone: 'is-offer' },
+  admin_signup: { icon: <UserPlus size={16} />, tone: 'is-brand' },
+  admin_issue: { icon: <Bug size={16} />, tone: 'is-bad' },
   // Admin messages, by category.
   announcement: { icon: <Megaphone size={16} />, tone: 'is-accent' },
   update: { icon: <Sparkles size={16} />, tone: 'is-brand' },

@@ -16,6 +16,9 @@ export interface AdminUser {
   stored_plan: string | null;
   plan_expires_at: string | null;
   projects_count: number;
+  video_projects_count?: number;
+  /** Actions (captions, AI requests, exports, renders, uploads) in the last 30 days. */
+  actions_30d?: number;
   last_active_at: string | null;
   usage_reset_at: string | null;
   /** On the free Pro trial now. */
@@ -25,6 +28,41 @@ export interface AdminUser {
   /** Where they came from when they signed up (UTM tags or referring site). */
   signup?: { source: string | null; medium: string | null; campaign: string | null };
   usage?: UsageSummary;
+  /** Only on a single user. */
+  details?: AdminUserDetails;
+}
+
+export interface AdminUserDetails {
+  whatsapp_number: string | null;
+  whatsapp_opt_in: boolean;
+  email_updates: boolean;
+  email_verified: boolean;
+  google: boolean;
+  ai_key: { configured: boolean; hint: string | null; status: string | null; tier: string | null };
+  first_action_at: string | null;
+  last_action_at: string | null;
+  actions_total: number;
+  /** Per action: how many times, and the total amount (minutes, requests, files…). */
+  totals: Record<string, { times: number; amount: number }>;
+  /** Actions per day, the last 30 days. */
+  activity: Array<{ date: string; actions: number }>;
+  paid_total: number;
+  payments_count: number;
+  payments: Array<{ reference: string; amount: number; currency: string; period: string; status: string; created_at: string | null }>;
+  recent_projects: Array<{ name: string; status: string; duration: number | null; created_at: string | null }>;
+  recent_video_projects: Array<{ name: string; duration: number | null; updated_at: string | null }>;
+  issues_count: number;
+  review: { rating: number; body: string } | null;
+}
+
+export type UserSegment = 'new' | 'never_used' | 'active' | 'power' | 'free_heavy' | 'dormant' | 'pro_ending' | 'lapsed';
+export type UserSort = 'newest' | 'active' | 'usage';
+
+export interface UserInsights {
+  total: number;
+  segments: Record<UserSegment, number>;
+  top: AdminUser[];
+  thresholds: { power: number; offer: number };
 }
 
 export interface AdminUserList {
@@ -35,8 +73,13 @@ export interface AdminUserList {
 
 /** Admin: registered users, their plans, and account resets. */
 export const adminUserService = {
-  async list(params: { search?: string; plan?: string; page?: number }): Promise<AdminUserList> {
+  async list(params: { search?: string; plan?: string; segment?: UserSegment; sort?: UserSort; page?: number }): Promise<AdminUserList> {
     const res = await apiClient.get<ApiResponse<AdminUserList>>('/admin/users', { params });
+    return res.data.data;
+  },
+
+  async insights(): Promise<UserInsights> {
+    const res = await apiClient.get<ApiResponse<UserInsights>>('/admin/users/insights');
     return res.data.data;
   },
 

@@ -54,12 +54,13 @@ interface TextAssistantInterface
     public function titles(string $context, string $language): array;
 
     /**
-     * The most interesting moments of a transcript.
+     * The most interesting moments of a transcript, each `$minSeconds`–`$maxSeconds` long, to cut as
+     * Shorts: with a title, why it works, a hook line to show at its start and a 1–10 score.
      *
      * @param  list<array{start: float, end: float, text: string}>  $lines
-     * @return list<array{start: float, end: float, title: string, reason: string}>
+     * @return list<array{start: float, end: float, title: string, reason: string, hook: string, score: int}>
      *
      * @throws AIProviderException
      */
-    public function highlights(array $lines, int $count): array;
+    public function highlights(array $lines, int $count, int $minSeconds = 5, int $maxSeconds = 60): array;
 }

@@ -9,7 +9,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** A message an admin sent to users: in the app's notification bell, by email, and/or as a WhatsApp list. */
 class AdminMessage extends Model
 {
-    public const AUDIENCES = ['everyone', 'free', 'pro', 'pro_monthly', 'pro_yearly', 'unlimited', 'user'];
+    /** Plans, one user, or a group of users by how they use the site ("seg:" + a User::SEGMENTS name). */
+    public const AUDIENCES = [
+        'everyone', 'free', 'pro', 'pro_monthly', 'pro_yearly', 'unlimited', 'user',
+        'seg:new', 'seg:never_used', 'seg:active', 'seg:power', 'seg:free_heavy', 'seg:dormant', 'seg:pro_ending', 'seg:lapsed',
+    ];
 
     public const CHANNELS = ['in_app', 'email', 'whatsapp'];
 
@@ -62,7 +66,7 @@ class AdminMessage extends Model
      */
     public function recipients(?string $channel = null): Builder
     {
-        $query = match ($this->audience) {
+        $query = str_starts_with((string) $this->audience, 'seg:') ? User::query()->inSegment(substr($this->audience, 4)) : match ($this->audience) {
             'user' => User::query()->whereKey($this->target_user_id),
             'everyone' => User::query(),
             'pro_monthly' => User::query()->onBillingPeriod('monthly'),

@@ -30,13 +30,15 @@ class FakeTextAssistant implements TextAssistantInterface
         return ['Sample title one', 'Sample title two', 'Sample title three'];
     }
 
-    public function highlights(array $lines, int $count): array
+    public function highlights(array $lines, int $count, int $minSeconds = 5, int $maxSeconds = 60): array
     {
         return array_slice(array_map(fn ($l) => [
             'start' => (float) $l['start'],
             'end' => (float) $l['end'],
             'title' => mb_substr($l['text'], 0, 40),
             'reason' => 'Sample highlight.',
+            'hook' => 'Sample hook',
+            'score' => 7,
         ], $lines), 0, $count);
     }
 }

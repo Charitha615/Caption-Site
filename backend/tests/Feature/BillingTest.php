@@ -76,7 +76,12 @@ class BillingTest extends TestCase
         $this->assertMatchesRegularExpression('/^SS-[2-9A-HJ-NP-Z]{6}$/', $res->json('data.payment.reference'));
         $this->assertArrayNotHasKey('slip_path', $res->json('data.payment'));
         Storage::disk('local')->assertExists(Payment::first()->slip_path);
-        Notification::assertSentTo($admin, PaymentReceived::class);
+        Notification::assertSentTo($admin, PaymentReceived::class, function (PaymentReceived $n, array $channels) use ($admin) {
+            $bell = $n->toArray($admin);
+
+            return in_array('database', $channels, true) && $bell['kind'] === 'admin_payment' && $bell['link'] === '/admin/payments'
+                && str_contains($bell['title'], '3,990');
+        });
         $this->assertSame('free', $user->fresh()->planKey());
     }
 

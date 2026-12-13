@@ -90,7 +90,7 @@ export const PRICING_PLANS: PricingPlan[] = [
       'All caption styles — word-by-word highlight, karaoke, Spotlight, Hormozi, Word Box',
       'Captions behind the person — big outlined text that sits behind you',
       'AI included, no Google API key needed',
-      'AI tools: voice-over, conversations, translation, script writer, titles, highlights',
+      'AI tools: long video to Shorts, auto-reframe, voice-over, conversations, translation, script writer, titles',
       '20,000 AI voice characters a day',
       'Unlimited subtitle exports, 300 AI requests a day',
       '50 GB storage',

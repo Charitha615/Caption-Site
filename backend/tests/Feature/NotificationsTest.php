@@ -6,6 +6,7 @@ use App\Models\AdminMessage;
 use App\Models\Export;
 use App\Models\Payment;
 use App\Models\Project;
+use App\Models\UsageRecord;
 use App\Models\User;
 use App\Notifications\AdminMessageMail;
 use App\Notifications\InApp\AdminMessage as InAppAdminMessage;
@@ -111,6 +112,24 @@ class NotificationsTest extends TestCase
             ->assertJsonPath('data.reach.everyone.in_app', 3)
             ->assertJsonPath('data.reach.pro.in_app', 1);
         $this->assertSame(2, AdminMessage::count());
+    }
+
+    public function test_admin_sends_an_offer_to_a_group_of_users_by_how_they_use_the_site(): void
+    {
+        [, $adminHeaders] = $this->userWithToken(['role' => 'admin']);
+        $busy = User::factory()->create();
+        foreach (range(1, User::OFFER_ACTIONS) as $i) {
+            UsageRecord::create(['user_id' => $busy->id, 'action' => UsageRecord::ACTION_EXPORT, 'quantity' => 1, 'unit' => 'files']);
+        }
+        $quiet = User::factory()->create();
+
+        $this->withHeaders($adminHeaders)->getJson('/api/admin/messages')->assertJsonPath('data.reach.seg:free_heavy.in_app', 1);
+        $this->withHeaders($adminHeaders)->postJson('/api/admin/messages', ['title' => '50% off Pro', 'body' => 'Thanks for using us so much.', 'category' => 'offer', 'audience' => 'seg:free_heavy', 'channels' => ['in_app']])
+            ->assertCreated()->assertJsonPath('data.message.recipients', 1);
+        $this->assertSame(1, $busy->notifications()->where('data->kind', 'admin')->count());
+        $this->assertSame(0, $quiet->notifications()->where('data->kind', 'admin')->count());
+        $this->withHeaders($adminHeaders)->postJson('/api/admin/messages', ['title' => 'x', 'body' => 'y', 'audience' => 'seg:nobody', 'channels' => ['in_app']])
+            ->assertUnprocessable();
     }
 
     public function test_pro_monthly_and_yearly_audiences_follow_the_latest_payment(): void

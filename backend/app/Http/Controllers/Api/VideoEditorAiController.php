@@ -145,6 +145,9 @@ class VideoEditorAiController extends Controller
                 'transcript.*.end' => ['required', 'numeric', 'min:0'],
                 'transcript.*.text' => ['required', 'string', 'max:1000'],
                 'count' => ['nullable', 'integer', 'min:1', 'max:10'],
+                // Shorts: how long each moment should be (seconds).
+                'min_seconds' => ['nullable', 'integer', 'min:3', 'max:180'],
+                'max_seconds' => ['nullable', 'integer', 'min:5', 'max:180', 'gte:min_seconds'],
             ],
         });
 
@@ -167,6 +170,8 @@ class VideoEditorAiController extends Controller
             'highlights' => $ask(fn () => $assistant->highlights(
                 array_map(fn ($l) => ['start' => (float) $l['start'], 'end' => (float) $l['end'], 'text' => (string) $l['text']], $validated['transcript']),
                 (int) ($validated['count'] ?? 5),
+                (int) ($validated['min_seconds'] ?? 5),
+                (int) ($validated['max_seconds'] ?? 60),
             )),
         };
 

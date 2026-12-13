@@ -27,6 +27,10 @@ export interface Moment {
   end: number;
   title: string;
   reason: string;
+  /** A few words to show at the start of a Short (newer answers). */
+  hook?: string;
+  /** 1 … 10: how well it should do on its own (newer answers). */
+  score?: number;
 }
 
 export interface VoiceOption {
@@ -107,8 +111,10 @@ export const aiService = {
   script: (topic: string, language: TextLanguage, seconds: number, tone: string) => aiService.text({ task: 'script', topic, language, seconds, tone }),
   titles: (context: string, language: TextLanguage) => aiService.text({ task: 'titles', context, language }),
 
-  async highlights(transcript: { start: number; end: number; text: string }[], count: number): Promise<Moment[]> {
-    const res = await apiClient.post<ApiResponse<{ moments: Moment[] }>>('/video-editor/ai/text', { task: 'highlights', transcript, count }, { timeout: AI_TIMEOUT, silent: true });
+  /** The best moments of what is said; `length` asks for Shorts of that many seconds. */
+  async highlights(transcript: { start: number; end: number; text: string }[], count: number, length?: { min: number; max: number }): Promise<Moment[]> {
+    const payload = { task: 'highlights', transcript, count, ...(length ? { min_seconds: length.min, max_seconds: length.max } : {}) };
+    const res = await apiClient.post<ApiResponse<{ moments: Moment[] }>>('/video-editor/ai/text', payload, { timeout: AI_TIMEOUT, silent: true });
     return res.data.data?.moments ?? [];
   },
 

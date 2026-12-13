@@ -1,5 +1,6 @@
 import { apiClient } from './api';
 import type { ApiResponse } from '../types/api';
+import type { UserSegment } from './adminUserService';
 
 export interface AppNotification {
   id: string;
@@ -23,7 +24,8 @@ export interface NotificationPage {
   meta: { current_page: number; last_page: number; total: number };
 }
 
-export type MessageAudience = 'everyone' | 'free' | 'pro' | 'pro_monthly' | 'pro_yearly' | 'unlimited' | 'user';
+/** A plan, one user, or a group of users by how they use the site. */
+export type MessageAudience = 'everyone' | 'free' | 'pro' | 'pro_monthly' | 'pro_yearly' | 'unlimited' | 'user' | `seg:${UserSegment}`;
 export type MessageChannel = 'in_app' | 'email' | 'whatsapp';
 export type MessageCategory = 'announcement' | 'update' | 'offer' | 'tip' | 'important';
 

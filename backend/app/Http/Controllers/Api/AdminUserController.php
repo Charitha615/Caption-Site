@@ -5,13 +5,16 @@ namespace App\Http\Controllers\Api;
 use App\Actions\Projects\DeleteProjectAction;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\SessionResource;
+use App\Models\Payment;
 use App\Models\Project;
+use App\Models\UsageRecord;
 use App\Models\User;
 use App\Notifications\InApp\PlanChanged;
 use App\Services\Billing\TrialService;
 use App\Services\Usage\UsageService;
 use App\Support\AppLog;
 use App\Traits\ApiResponseTrait;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -35,17 +38,26 @@ class AdminUserController extends Controller
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:120'],
             'plan' => ['nullable', Rule::in(array_keys(config('plans.plans')))],
+            'segment' => ['nullable', Rule::in(User::SEGMENTS)],
+            'sort' => ['nullable', Rule::in(['newest', 'active', 'usage'])],
         ]);
 
-        $users = User::query()
-            ->withCount('projects')
-            ->withMax('tokens as last_active_at', 'last_used_at')
+        $users = $this->withActivity(User::query())
             ->when($filters['search'] ?? null, function ($query, string $search) {
                 $query->where(fn ($q) => $q->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%")
-                    ->orWhere('signup_source', $search)->orWhere('signup_campaign', $search));
+                    ->orWhere('whatsapp_number', 'like', "%{$search}%")->orWhere('signup_source', $search)->orWhere('signup_campaign', $search));
             })
             ->when($filters['plan'] ?? null, fn ($query, string $plan) => $query->onPlan($plan))
-            ->latest()
+            ->when($filters['segment'] ?? null, fn ($query, string $segment) => $query->inSegment($segment))
+            ->when(
+                $filters['sort'] ?? 'newest',
+                fn ($query, string $sort) => match ($sort) {
+                    'active' => $query->orderByRaw('last_active_at IS NULL')->orderByDesc('last_active_at'),
+                    'usage' => $query->orderByDesc('actions_30d'),
+                    default => $query->latest(),
+                },
+            )
+            ->orderByDesc('id')
             ->paginate(30);
 
         return $this->successResponse([
@@ -55,12 +67,34 @@ class AdminUserController extends Controller
         ], 'Users retrieved');
     }
 
-    public function show(User $user): JsonResponse
+    /** How many users are in each group, and the most active users of the last 30 days. */
+    public function insights(): JsonResponse
     {
-        $user->loadCount('projects')->loadMax('tokens as last_active_at', 'last_used_at');
+        $segments = [];
+        foreach (User::SEGMENTS as $segment) {
+            $segments[$segment] = User::query()->inSegment($segment)->count();
+        }
+        $top = $this->withActivity(User::query())
+            ->whereHas('usageRecords', fn (Builder $r) => $r->where('created_at', '>=', now()->subDays(30)))
+            ->orderByDesc('actions_30d')
+            ->limit(8)
+            ->get()
+            ->map(fn (User $user) => $this->present($user));
 
         return $this->successResponse([
-            'user' => $this->present($user) + ['usage' => $this->usage->summary($user)],
+            'total' => User::count(),
+            'segments' => $segments,
+            'top' => $top,
+            'thresholds' => ['power' => User::POWER_ACTIONS, 'offer' => User::OFFER_ACTIONS],
+        ], 'User insights retrieved');
+    }
+
+    public function show(User $user): JsonResponse
+    {
+        $user = $this->withActivity(User::query())->whereKey($user->id)->firstOrFail();
+
+        return $this->successResponse([
+            'user' => $this->present($user) + ['usage' => $this->usage->summary($user), 'details' => $this->details($user)],
         ], 'User retrieved');
     }
 
@@ -156,7 +190,70 @@ class AdminUserController extends Controller
     }
 
     /**
-     * @return array{uuid: string, name: string, email: string, role: string, avatar_url: ?string, plan: string, plan_label: string, stored_plan: ?string, plan_expires_at: ?string, projects_count: int, last_active_at: ?string, usage_reset_at: ?string, on_trial: bool, trial_started_at: ?string, created_at: ?string, signup: array{source: ?string, medium: ?string, campaign: ?string}}
+     * Projects, last activity and 30-day actions for each user.
+     *
+     * @param  Builder<User>  $query
+     * @return Builder<User>
+     */
+    private function withActivity(Builder $query): Builder
+    {
+        return $query
+            ->withCount(['projects', 'videoProjects', 'usageRecords as actions_30d' => fn (Builder $r) => $r->where('created_at', '>=', now()->subDays(30))])
+            ->withMax('tokens as last_active_at', 'last_used_at');
+    }
+
+    /**
+     * Everything the admin may want to know about one user.
+     *
+     * @return array<string, mixed>
+     */
+    private function details(User $user): array
+    {
+        $since = now()->subDays(29)->startOfDay();
+        $perDay = UsageRecord::query()->where('user_id', $user->id)->where('created_at', '>=', $since)
+            ->get(['created_at'])
+            ->countBy(fn (UsageRecord $r) => $r->created_at->toDateString());
+        $days = [];
+        for ($d = $since->copy(); $d->lte(now()); $d->addDay()) {
+            $days[] = ['date' => $d->toDateString(), 'actions' => (int) ($perDay[$d->toDateString()] ?? 0)];
+        }
+        $totals = UsageRecord::query()->where('user_id', $user->id)
+            ->selectRaw('action, count(*) as times, sum(quantity) as amount')->groupBy('action')->get()
+            ->mapWithKeys(fn ($row) => [$row->action => ['times' => (int) $row->times, 'amount' => round((float) $row->amount, 1)]]);
+        $approved = $user->payments()->where('status', Payment::STATUS_APPROVED);
+        $review = $user->review;
+
+        return [
+            'whatsapp_number' => $user->whatsapp_number,
+            'whatsapp_opt_in' => (bool) $user->whatsapp_opt_in,
+            'email_updates' => (bool) $user->email_updates,
+            'email_verified' => $user->email_verified_at !== null,
+            'google' => $user->google_id !== null,
+            'ai_key' => $user->aiKeyStatus(),
+            'first_action_at' => UsageRecord::query()->where('user_id', $user->id)->min('created_at'),
+            'last_action_at' => UsageRecord::query()->where('user_id', $user->id)->max('created_at'),
+            'actions_total' => (int) $totals->sum('times'),
+            'totals' => $totals,
+            'activity' => $days,
+            'paid_total' => (int) (clone $approved)->sum('amount'),
+            'payments_count' => (clone $approved)->count(),
+            'payments' => $user->payments()->latest('id')->limit(10)->get()->map(fn (Payment $p) => [
+                'reference' => $p->reference, 'amount' => (int) $p->amount, 'currency' => $p->currency, 'period' => $p->period,
+                'status' => $p->status, 'created_at' => $p->created_at?->toISOString(),
+            ]),
+            'recent_projects' => $user->projects()->latest('id')->limit(5)->get(['name', 'status', 'duration', 'created_at'])->map(fn (Project $p) => [
+                'name' => $p->name, 'status' => $p->status, 'duration' => $p->duration !== null ? (float) $p->duration : null, 'created_at' => $p->created_at?->toISOString(),
+            ]),
+            'recent_video_projects' => $user->videoProjects()->latest('updated_at')->limit(5)->get(['name', 'duration', 'updated_at'])->map(fn ($p) => [
+                'name' => $p->name, 'duration' => $p->duration !== null ? (float) $p->duration : null, 'updated_at' => $p->updated_at?->toISOString(),
+            ]),
+            'issues_count' => $user->issueReports()->count(),
+            'review' => $review ? ['rating' => (int) $review->rating, 'body' => $review->body] : null,
+        ];
+    }
+
+    /**
+     * @return array{uuid: string, name: string, email: string, role: string, avatar_url: ?string, plan: string, plan_label: string, stored_plan: ?string, plan_expires_at: ?string, projects_count: int, video_projects_count: int, actions_30d: int, last_active_at: ?string, usage_reset_at: ?string, on_trial: bool, trial_started_at: ?string, created_at: ?string, signup: array{source: ?string, medium: ?string, campaign: ?string}}
      */
     private function present(User $user): array
     {
@@ -173,6 +270,8 @@ class AdminUserController extends Controller
             'stored_plan' => $user->plan,
             'plan_expires_at' => $plan !== config('plans.default') ? $user->plan_expires_at?->toISOString() : null,
             'projects_count' => (int) $user->projects_count,
+            'video_projects_count' => (int) $user->video_projects_count,
+            'actions_30d' => (int) $user->actions_30d,
             'last_active_at' => $user->last_active_at ? Carbon::parse($user->last_active_at)->toISOString() : null,
             'usage_reset_at' => $user->usage_reset_at?->toISOString(),
             'on_trial' => app(TrialService::class)->isOnTrial($user),

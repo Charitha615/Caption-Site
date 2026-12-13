@@ -43,7 +43,8 @@ class IssueReportTest extends TestCase
         $this->assertSame(['browser' => 'Chrome 140', 'screen' => '1920x1080'], $report->context);
         Storage::disk(IssueReport::DISK)->assertExists($report->attachment_path);
         $this->assertStringNotContainsString($report->attachment_path, $response->getContent(), 'storage path not exposed');
-        Notification::assertSentTo($admin, IssueReported::class);
+        Notification::assertSentTo($admin, IssueReported::class, fn (IssueReported $n, array $channels) => in_array('database', $channels, true)
+            && $n->toArray($admin)['link'] === '/admin/issues');
 
         $this->withHeaders($headers)->getJson('/api/issues')->assertJsonCount(1, 'data.issues');
         $this->withHeaders($headers)->get("/api/issues/{$report->uuid}/attachment")->assertOk()->assertHeader('Content-Type', 'image/png');

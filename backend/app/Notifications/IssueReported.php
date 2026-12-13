@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\IssueReport;
+use App\Notifications\InApp\InAppMessage;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -11,6 +12,7 @@ use Illuminate\Support\Str;
 /** To admins: a user reported a problem from an editor. */
 class IssueReported extends Notification
 {
+    use InAppMessage;
     use Queueable;
 
     public function __construct(public IssueReport $report) {}
@@ -18,7 +20,7 @@ class IssueReported extends Notification
     /** @return array<int, string> */
     public function via(object $notifiable): array
     {
-        return ['mail'];
+        return ['mail', 'database'];
     }
 
     public function toMail(object $notifiable): MailMessage
@@ -35,5 +37,11 @@ class IssueReported extends Notification
             ->line($r->attachment_path ? 'A '.(str_starts_with((string) $r->attachment_mime, 'video/') ? 'screen recording' : 'screenshot').' is attached in the admin page.' : 'No screenshot attached.')
             ->action('Open problem reports', rtrim((string) config('brand.website'), '/').'/admin/issues')
             ->salutation("— {$brand}");
+    }
+
+    /** @return array{kind: string, title: string, body: string, link: ?string} */
+    public function toArray(object $notifiable): array
+    {
+        return $this->inApp('admin_issue', "Problem report from {$this->report->user->name}", Str::limit($this->report->description, 160), '/admin/issues');
     }
 }

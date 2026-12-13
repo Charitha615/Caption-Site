@@ -85,6 +85,30 @@ class VideoEditorAiTest extends TestCase
             ->assertOk()->assertJsonPath('data.moments.0.start', 1);
     }
 
+    public function test_highlights_take_a_shorts_length_and_return_a_hook_and_score(): void
+    {
+        [, $headers] = $this->userWithToken(['plan' => 'pro', 'plan_expires_at' => now()->addMonth()]);
+        $line = ['start' => 0, 'end' => 20, 'text' => 'How I saved my first million'];
+        $text = fn (array $data) => $this->withHeaders($headers)->postJson('/api/video-editor/ai/text', ['task' => 'highlights', 'transcript' => [$line], ...$data]);
+
+        $text(['count' => 3, 'min_seconds' => 15, 'max_seconds' => 60])
+            ->assertOk()->assertJsonPath('data.moments.0.hook', 'Sample hook')->assertJsonPath('data.moments.0.score', 7);
+        $text(['min_seconds' => 60, 'max_seconds' => 30])->assertStatus(422);
+    }
+
+    public function test_gemini_highlights_ask_for_the_shorts_length_and_clean_the_answer(): void
+    {
+        Http::fake(['*' => Http::response(['candidates' => [['content' => ['parts' => [['text' => json_encode(['moments' => [
+            ['start' => -3, 'end' => 40, 'title' => 'Money', 'reason' => 'Strong story', 'hook' => '  How I saved a million  ', 'score' => 14],
+        ]])]]]]]])]);
+        $assistant = new GeminiTextAssistant('test-key');
+
+        $moments = $assistant->highlights([['start' => 2, 'end' => 30, 'text' => 'a'], ['start' => 30, 'end' => 35, 'text' => 'b']], 3, 15, 45);
+
+        $this->assertSame([['start' => 2.0, 'end' => 35.0, 'title' => 'Money', 'reason' => 'Strong story', 'hook' => 'How I saved a million', 'score' => 10]], $moments);
+        Http::assertSent(fn ($request) => str_contains($request['contents'][0]['parts'][0]['text'], '15–45 second range'));
+    }
+
     public function test_speech_comes_back_as_a_wav_file(): void
     {
         [, $headers] = $this->userWithToken(['plan' => 'pro', 'plan_expires_at' => now()->addMonth()]);

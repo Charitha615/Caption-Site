@@ -17,6 +17,15 @@ const TITLES: Array<[RegExp, string]> = [
   [/^\/settings/, 'Settings'],
   [/^\/profile/, 'Account'],
   [/^\/notifications/, 'Notifications'],
+  [/^\/billing/, 'Plans & billing'],
+  [/^\/support/, 'Help'],
+  [/^\/video-editor/, 'Video editor'],
+  [/^\/admin\/users/, 'Users'],
+  [/^\/admin\/signups/, 'Sign-ups'],
+  [/^\/admin\/notifications/, 'Send notifications'],
+  [/^\/admin\/payments/, 'Payments'],
+  [/^\/admin\/issues/, 'Problem reports'],
+  [/^\/admin\/reviews/, 'Reviews'],
 ];
 
 export const AppLayout: React.FC = () => {

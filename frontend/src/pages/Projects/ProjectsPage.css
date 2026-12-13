@@ -127,3 +127,9 @@
   font-size: 0.85rem;
   color: var(--text-muted);
 }
+
+/* Phones: both project types fit side by side. */
+@media (max-width: 480px) {
+  .projects-type-tab { flex: 1 1 0; justify-content: center; padding: 10px 6px; gap: 6px; font-size: 0.84rem; }
+  .projects-type-tab svg { display: none; }
+}

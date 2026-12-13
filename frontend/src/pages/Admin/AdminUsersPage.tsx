@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { KeyRound, LogOut, Monitor, RotateCcw, Search, ShieldAlert, Smartphone, Tablet, Trash2, UserCog } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { KeyRound, LogOut, Mail, MessageCircle, Monitor, RotateCcw, Search, Send, ShieldAlert, Smartphone, Tablet, Trash2, UserCog, X } from 'lucide-react';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { useAuthStore } from '../../stores/authStore';
 import { useToastStore } from '../../stores/toastStore';
-import { adminUserService, type AdminUser, type AdminUserList } from '../../services/adminUserService';
+import { adminUserService, type AdminUser, type AdminUserList, type UserInsights, type UserSegment, type UserSort } from '../../services/adminUserService';
+import { ACTION_LABELS, SEGMENTS, activityLabel, segmentLabel } from './userSegments';
 import { toAppError } from '../../services/errors';
 import { Button } from '../../components/Button/Button';
 import { Badge } from '../../components/Badge/Badge';
@@ -54,6 +56,10 @@ export const AdminUsersPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [planFilter, setPlanFilter] = useState('');
+  const [segment, setSegment] = useState<UserSegment | ''>('');
+  const [sort, setSort] = useState<UserSort>('newest');
+  const [insights, setInsights] = useState<UserInsights | null>(null);
+  const [params, setParams] = useSearchParams();
   const [page, setPage] = useState(1);
   const [data, setData] = useState<AdminUserList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,7 +87,7 @@ export const AdminUsersPage: React.FC = () => {
   useEffect(() => {
     if (!isAdmin) return;
     let active = true;
-    adminUserService.list({ search: query || undefined, plan: planFilter || undefined, page })
+    adminUserService.list({ search: query || undefined, plan: planFilter || undefined, segment: segment || undefined, sort, page })
       .then((list) => {
         if (!active) return;
         setData(list);
@@ -89,7 +95,34 @@ export const AdminUsersPage: React.FC = () => {
       })
       .catch((err) => active && setError(toAppError(err, 'Could not load users.').message));
     return () => { active = false; };
-  }, [isAdmin, query, planFilter, page, reload]);
+  }, [isAdmin, query, planFilter, segment, sort, page, reload]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    adminUserService.insights().then(setInsights).catch(() => setInsights(null));
+  }, [isAdmin, reload]);
+
+  // A link like /admin/users?user=… (from a "New user" notification) opens that user.
+  const linkedUuid = params.get('user');
+  useEffect(() => {
+    if (!isAdmin || !linkedUuid) return;
+    adminUserService.get(linkedUuid).then((u) => void open(u)).catch(() => undefined);
+    // `open` only sets state; re-running it on every render is not wanted.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin, linkedUuid]);
+
+  const closeManage = () => {
+    setSelected(null);
+    if (params.has('user')) {
+      params.delete('user');
+      setParams(params, { replace: true });
+    }
+  };
+
+  const pickSegment = (id: UserSegment | '') => {
+    setSegment(id);
+    setPage(1);
+  };
 
   const open = async (user: AdminUser) => {
     setSelected(user);
@@ -191,6 +224,51 @@ export const AdminUsersPage: React.FC = () => {
         </p>
       </div>
 
+      {insights && (
+        <section className="admin-insights" aria-labelledby="insights-title">
+          <h3 id="insights-title" className="admin-user-h">How people use {insights.total} accounts</h3>
+          <div className="admin-segments">
+            {SEGMENTS.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className={`admin-segment is-${s.tone} ${segment === s.id ? 'is-on' : ''}`}
+                aria-pressed={segment === s.id}
+                onClick={() => pickSegment(segment === s.id ? '' : s.id)}
+                title={s.hint}
+              >
+                <span className="admin-segment-value">{insights.segments[s.id] ?? 0}</span>
+                <span className="admin-segment-label">{s.label}</span>
+              </button>
+            ))}
+          </div>
+          {insights.top.length > 0 && (
+            <div className="admin-top">
+              <span className="admin-review-role">Most active (30 days):</span>
+              {insights.top.map((u) => (
+                <button key={u.uuid} type="button" className="admin-top-chip" onClick={() => void open(u)}>
+                  {u.name} <span className="admin-muted">{u.actions_30d}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {segment && (
+        <div className="admin-segment-bar" role="status">
+          <span>
+            <strong>{segmentLabel(segment)}</strong>: {SEGMENTS.find((s) => s.id === segment)?.hint}
+          </span>
+          <span className="admin-segment-bar-actions">
+            <Link className="btn btn-sm btn-primary" to={`/admin/notifications?audience=seg:${segment}${segment === 'free_heavy' || segment === 'lapsed' ? '&category=offer' : ''}`}>
+              <Send size={14} aria-hidden="true" /> Message this group
+            </Link>
+            <button type="button" className="btn btn-sm btn-outline" onClick={() => pickSegment('')}><X size={14} aria-hidden="true" /> Clear</button>
+          </span>
+        </div>
+      )}
+
       <div className="admin-user-filters">
         <label className="admin-user-search">
           <Search size={16} aria-hidden="true" />
@@ -199,6 +277,11 @@ export const AdminUsersPage: React.FC = () => {
         <select className="input-field admin-user-select" value={planFilter} onChange={(e) => { setPlanFilter(e.target.value); setPage(1); }} aria-label="Filter by plan">
           <option value="">All plans</option>
           {data?.plans.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+        </select>
+        <select className="input-field admin-user-select" value={sort} onChange={(e) => { setSort(e.target.value as UserSort); setPage(1); }} aria-label="Sort users">
+          <option value="newest">Newest first</option>
+          <option value="active">Last active</option>
+          <option value="usage">Most use (30 days)</option>
         </select>
         {data && <span className="admin-user-total">{data.meta.total} {data.meta.total === 1 ? 'user' : 'users'}</span>}
       </div>
@@ -216,9 +299,13 @@ export const AdminUsersPage: React.FC = () => {
               </p>
               <p className="admin-review-role">{u.email}</p>
               <p className="admin-review-role">
-                {u.projects_count} {u.projects_count === 1 ? 'project' : 'projects'}
+                {u.projects_count} caption {u.projects_count === 1 ? 'project' : 'projects'}
+                {u.video_projects_count ? <> · {u.video_projects_count} video edits</> : null}
                 {u.created_at && <> · joined {formatDate(u.created_at)}</>}
-                {u.last_active_at && <> · active {formatTimeAgo(u.last_active_at)}</>}
+                {u.last_active_at ? <> · active {formatTimeAgo(u.last_active_at)}</> : <> · never signed in since</>}
+              </p>
+              <p className="admin-review-role">
+                <span className={`admin-activity is-${activityLabel(u).tone}`}>{activityLabel(u).label}</span> {u.actions_30d ?? 0} actions in 30 days
               </p>
               {u.signup?.source && (
                 <p className="admin-review-role">Came from <strong>{[u.signup.source, u.signup.medium, u.signup.campaign].filter(Boolean).join(' · ')}</strong></p>
@@ -243,10 +330,10 @@ export const AdminUsersPage: React.FC = () => {
         </div>
       )}
 
-      <Modal isOpen={selected !== null} onClose={() => setSelected(null)} title={selected ? selected.name : ''} description={selected?.email} size="md" dismissible={busy === null}>
+      <Modal isOpen={selected !== null} onClose={closeManage} title={selected ? selected.name : ''} description={selected?.email} size="md" dismissible={busy === null}>
         {selected && (
           <div className="admin-user-manage">
-            <p className="admin-review-role">{selected.email}</p>
+            <UserProfile user={selected} />
 
             <section aria-labelledby="plan-title">
               <h3 id="plan-title" className="admin-user-h">Plan</h3>
@@ -379,3 +466,76 @@ export const AdminUsersPage: React.FC = () => {
     </div>
   );
 };
+
+/** Everything about one user: contact, how they signed up, how much they use the site, payments and projects. */
+function UserProfile({ user }: { user: AdminUser }) {
+  const d = user.details;
+  const activity = activityLabel(user);
+  const peak = Math.max(1, ...(d?.activity.map((a) => a.actions) ?? [1]));
+  const wa = d?.whatsapp_number?.replace(/[^0-9]/g, '');
+  return (
+    <section className="admin-profile" aria-labelledby="profile-title">
+      <h3 id="profile-title" className="sr-only">Profile</h3>
+      <div className="admin-profile-contact">
+        <a className="btn btn-sm btn-outline" href={`mailto:${user.email}`}><Mail size={14} aria-hidden="true" /> {user.email}</a>
+        {wa && <a className="btn btn-sm btn-outline" href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={14} aria-hidden="true" /> {d?.whatsapp_number}</a>}
+        <Link className="btn btn-sm btn-primary" to={`/admin/notifications?audience=user&email=${encodeURIComponent(user.email)}`}><Send size={14} aria-hidden="true" /> Message</Link>
+      </div>
+      <dl className="admin-profile-facts">
+        <div><dt>Joined</dt><dd>{user.created_at ? formatDateTime(user.created_at) : '—'}</dd></div>
+        <div><dt>Signed up with</dt><dd>{d ? (d.google ? 'Google' : 'Email and password') : '—'}{d && !d.email_verified && !d.google ? ' · email not verified' : ''}</dd></div>
+        <div><dt>Came from</dt><dd>{user.signup?.source ? [user.signup.source, user.signup.medium, user.signup.campaign].filter(Boolean).join(' · ') : 'Direct / unknown'}</dd></div>
+        <div><dt>Last active</dt><dd>{user.last_active_at ? formatTimeAgo(user.last_active_at) : '—'}</dd></div>
+        <div><dt>Activity</dt><dd><span className={`admin-activity is-${activity.tone}`}>{activity.label}</span> · {user.actions_30d ?? 0} in 30 days{d ? `, ${d.actions_total} in all` : ''}</dd></div>
+        <div><dt>Made</dt><dd>{user.projects_count} caption {user.projects_count === 1 ? 'project' : 'projects'} · {user.video_projects_count ?? 0} video {(user.video_projects_count ?? 0) === 1 ? 'edit' : 'edits'}</dd></div>
+        <div><dt>Paid</dt><dd>{d ? (d.paid_total > 0 ? `LKR ${d.paid_total.toLocaleString()} (${d.payments_count} ${d.payments_count === 1 ? 'payment' : 'payments'})` : 'Nothing yet') : '—'}</dd></div>
+        <div><dt>Contact</dt><dd>{d ? [d.whatsapp_opt_in ? 'WhatsApp OK' : 'No WhatsApp', d.email_updates ? 'update emails on' : 'update emails off'].join(' · ') : '—'}</dd></div>
+        <div><dt>Own AI key</dt><dd>{d?.ai_key.configured ? `${d.ai_key.status ?? 'added'}${d.ai_key.tier ? ` · ${d.ai_key.tier} tier` : ''}` : 'None'}</dd></div>
+        <div><dt>Feedback</dt><dd>{d?.review ? `${'★'.repeat(d.review.rating)} review` : 'No review'}{d?.issues_count ? ` · ${d.issues_count} problem reports` : ''}</dd></div>
+      </dl>
+
+      {d && (
+        <>
+          <div>
+            <p className="admin-review-role">Actions per day, last 30 days</p>
+            <div className="admin-spark" role="img" aria-label={`${d.activity.reduce((n, a) => n + a.actions, 0)} actions in the last 30 days`}>
+              {d.activity.map((a) => (
+                <span key={a.date} style={{ height: `${Math.max(4, (a.actions / peak) * 100)}%` }} className={a.actions ? 'is-on' : ''} title={`${a.date}: ${a.actions}`} />
+              ))}
+            </div>
+          </div>
+          {Object.keys(d.totals).length > 0 && (
+            <dl className="admin-user-usage">
+              {Object.entries(d.totals).map(([action, t]) => {
+                const meta = ACTION_LABELS[action] ?? { label: action };
+                return <div key={action}><dt>{meta.label}</dt><dd>{t.times}×{meta.amount ? <span className="admin-muted"> · {meta.amount(t.amount)}</span> : null}</dd></div>;
+              })}
+            </dl>
+          )}
+          {(d.recent_projects.length > 0 || d.recent_video_projects.length > 0) && (
+            <div>
+              <p className="admin-review-role">Latest work</p>
+              <ul className="admin-profile-list">
+                {d.recent_projects.map((p, i) => <li key={`p${i}`}><span>{p.name}</span><span className="admin-muted">Captions · {p.status}{p.created_at ? ` · ${formatDate(p.created_at)}` : ''}</span></li>)}
+                {d.recent_video_projects.map((p, i) => <li key={`v${i}`}><span>{p.name}</span><span className="admin-muted">Video editor{p.updated_at ? ` · ${formatDate(p.updated_at)}` : ''}</span></li>)}
+              </ul>
+            </div>
+          )}
+          {d.payments.length > 0 && (
+            <div>
+              <p className="admin-review-role">Payments</p>
+              <ul className="admin-profile-list">
+                {d.payments.map((p) => (
+                  <li key={p.reference}>
+                    <span>{p.currency} {p.amount.toLocaleString()} · {p.period}</span>
+                    <span className="admin-muted">{p.status}{p.created_at ? ` · ${formatDate(p.created_at)}` : ''} · {p.reference}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

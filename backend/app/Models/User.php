@@ -125,6 +125,11 @@ class User extends Authenticatable
         return $this->hasMany(Payment::class);
     }
 
+    public function videoProjects(): HasMany
+    {
+        return $this->hasMany(VideoProject::class);
+    }
+
     /** Length of one usage cycle: limits like "caption minutes per month" reset every this many days. */
     public const USAGE_CYCLE_DAYS = 30;
 
@@ -189,6 +194,50 @@ class User extends Authenticatable
                 ->where('status', Payment::STATUS_APPROVED)->latest('id')->limit(1),
             $period,
         );
+    }
+
+    /**
+     * Groups of users by how they use the site, so the admin knows whom to help, thank or make an
+     * offer to. "Actions" are usage records (captions made, AI requests, exports, renders, uploads).
+     */
+    public const SEGMENTS = ['new', 'never_used', 'active', 'power', 'free_heavy', 'dormant', 'pro_ending', 'lapsed'];
+
+    /** Actions in 30 days that make a user a power user. */
+    public const POWER_ACTIONS = 15;
+
+    /** Actions in 30 days that make a Free user worth an offer. */
+    public const OFFER_ACTIONS = 5;
+
+    /**
+     * Users in one group (see SEGMENTS).
+     *
+     * @param  Builder<User>  $query
+     */
+    public function scopeInSegment(Builder $query, string $segment): void
+    {
+        $month = now()->subDays(30);
+        $recentActions = fn (Builder $r) => $r->where('created_at', '>=', $month);
+        $default = config('plans.default');
+
+        match ($segment) {
+            // Joined in the last 7 days.
+            'new' => $query->where('created_at', '>=', now()->subDays(7)),
+            // Made an account but never made anything.
+            'never_used' => $query->doesntHave('projects')->doesntHave('videoProjects')->doesntHave('usageRecords'),
+            // Opened the app in the last 7 days.
+            'active' => $query->whereHas('tokens', fn (Builder $t) => $t->where('last_used_at', '>=', now()->subDays(7))),
+            'power' => $query->whereHas('usageRecords', $recentActions, '>=', self::POWER_ACTIONS),
+            // Free users who use it a lot: the best people for an offer.
+            'free_heavy' => $query->onPlan($default)->whereHas('usageRecords', $recentActions, '>=', self::OFFER_ACTIONS),
+            // Used it before, nothing for 30 days.
+            'dormant' => $query->where(fn (Builder $u) => $u->has('usageRecords')->orHas('projects'))
+                ->whereDoesntHave('usageRecords', $recentActions)
+                ->whereDoesntHave('tokens', fn (Builder $t) => $t->where('last_used_at', '>=', $month)),
+            // A paid plan ending in the next 14 days.
+            'pro_ending' => $query->where('plan', '!=', $default)->whereNotNull('plan_expires_at')->whereBetween('plan_expires_at', [now(), now()->addDays(14)]),
+            // A paid plan that has ended (win them back).
+            'lapsed' => $query->where('plan', '!=', $default)->whereNotNull('plan_expires_at')->where('plan_expires_at', '<=', now()),
+        };
     }
 
     /** The plan in force now: a paid plan whose end date has passed counts as the default plan. */

@@ -1,5 +1,5 @@
-import { memo, useEffect, useRef } from 'react';
-import { ChevronLeft } from 'lucide-react';
+import { memo, useEffect, useRef, useState } from 'react';
+import { ChevronLeft, Download } from 'lucide-react';
 import { useUIStore, type MobileTab } from '../../../stores/editor/uiStore';
 import { useBreakpoint } from '../hooks/layout';
 import { ImportCaptionsDialog } from './dialogs/ImportCaptionsDialog';
@@ -9,6 +9,9 @@ import { IconButton } from './controls';
 import { PropertyPanel } from './inspector/PropertyPanel';
 import { CaptionsPanel } from './panels/CaptionsPanel';
 import { StylesPanel } from './panels/StylesPanel';
+import { MediaPanel } from './panels/MediaPanel';
+import { SettingsPanel } from './panels/SettingsPanel';
+import { TemplatesPanel } from './panels/TemplatesPanel';
 import { ToolPanel, ToolStrip } from './panels/ToolPanel';
 import { PlayerControls } from './player/PlayerControls';
 import { VideoStage } from './player/VideoStage';
@@ -64,7 +67,35 @@ const MOBILE_TABS: Array<{ id: MobileTab; label: string }> = [
   { id: 'captions', label: 'Captions' },
   { id: 'edit', label: 'Edit' },
   { id: 'style', label: 'Style' },
+  { id: 'more', label: 'More' },
 ];
+
+const MORE_PANELS = [
+  { id: 'templates', label: 'Templates' },
+  { id: 'media', label: 'Media' },
+  { id: 'settings', label: 'Settings' },
+] as const;
+
+/** Phones: the panels that have no tab of their own (on bigger screens they are in the tool strip). */
+function MobileMore() {
+  const [panel, setPanel] = useState<(typeof MORE_PANELS)[number]['id']>('templates');
+  return (
+    <div className="ed-mobile-more">
+      <div className="ed-mobile-more-switch" role="tablist" aria-label="More panels">
+        {MORE_PANELS.map((p) => (
+          <button key={p.id} type="button" role="tab" aria-selected={panel === p.id} className={panel === p.id ? 'is-active' : ''} onClick={() => setPanel(p.id)}>
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <div className="ed-mobile-more-body">
+        {panel === 'templates' && <TemplatesPanel />}
+        {panel === 'media' && <MediaPanel />}
+        {panel === 'settings' && <SettingsPanel />}
+      </div>
+    </div>
+  );
+}
 
 /** Phones: a focused flow — preview, a compact timeline, and one task tab at a time. */
 function MobileEditor() {
@@ -86,6 +117,9 @@ function MobileEditor() {
           <UndoRedoButtons />
           <EditVideoButton compact />
           <ReportProblemButton />
+          <IconButton tip="Export" onClick={() => useUIStore.getState().setExportOpen(true)} className="ed-mobile-export">
+            <Download size={18} />
+          </IconButton>
         </div>
       </header>
       <Player compact />
@@ -101,7 +135,9 @@ function MobileEditor() {
         {tab === 'captions' && <CaptionsPanel />}
         {tab === 'edit' && <PropertyPanel compact />}
         {tab === 'style' && <StylesPanel />}
+        {tab === 'more' && <MobileMore />}
       </div>
+      <ExportDialog />
     </div>
   );
 }

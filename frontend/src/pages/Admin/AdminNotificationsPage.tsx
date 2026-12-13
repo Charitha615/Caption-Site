@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Bell, CheckCircle2, Mail, MessageCircle, Send, ShieldAlert } from 'lucide-react';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { useAuthStore } from '../../stores/authStore';
@@ -17,16 +18,19 @@ import { safeStorage } from '../../utils/storage';
 import { formatDateTime } from '../../utils/formatters';
 import '../../components/Notifications/Notifications.css';
 import './AdminReviewsPage.css';
+import { SEGMENTS } from './userSegments';
 
-const AUDIENCES: Array<{ value: MessageAudience; label: string }> = [
+const PLAN_AUDIENCES: Array<{ value: MessageAudience; label: string }> = [
   { value: 'everyone', label: 'All users' },
   { value: 'free', label: 'Free users' },
   { value: 'pro', label: 'All Pro users' },
   { value: 'pro_monthly', label: 'Pro — monthly' },
   { value: 'pro_yearly', label: 'Pro — yearly' },
   { value: 'unlimited', label: 'Unlimited users' },
-  { value: 'user', label: 'One user (by email)' },
 ];
+const SEGMENT_AUDIENCES: Array<{ value: MessageAudience; label: string; hint: string }> = SEGMENTS.map((s) => ({ value: `seg:${s.id}`, label: s.label, hint: s.hint }));
+const AUDIENCES: Array<{ value: MessageAudience; label: string; hint?: string }> = [...PLAN_AUDIENCES, ...SEGMENT_AUDIENCES, { value: 'user', label: 'One user (by email)' }];
+const isAudience = (v: string | null): v is MessageAudience => AUDIENCES.some((a) => a.value === v);
 
 const CHANNELS: Array<{ value: MessageChannel; label: string; icon: React.ReactNode; hint: string }> = [
   { value: 'in_app', label: 'In the app', icon: <Bell size={16} aria-hidden="true" />, hint: 'Shows under 🔔' },
@@ -54,10 +58,14 @@ export const AdminNotificationsPage: React.FC = () => {
   useDocumentTitle('Send notifications');
   const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
   const addToast = useToastStore((s) => s.addToast);
-  const [audience, setAudience] = useState<MessageAudience>('everyone');
-  const [email, setEmail] = useState('');
+  // Links from the Users page fill in who to send to (a group or one person) and the type.
+  const [params] = useSearchParams();
+  const linkedAudience = params.get('audience');
+  const linkedCategory = params.get('category') as MessageCategory | null;
+  const [audience, setAudience] = useState<MessageAudience>(isAudience(linkedAudience) ? linkedAudience : 'everyone');
+  const [email, setEmail] = useState(params.get('email') ?? '');
   const [channels, setChannels] = useState<MessageChannel[]>(['in_app']);
-  const [category, setCategory] = useState<MessageCategory>('announcement');
+  const [category, setCategory] = useState<MessageCategory>(linkedCategory && linkedCategory in CATEGORY_LABELS ? linkedCategory : 'announcement');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [link, setLink] = useState('');
@@ -144,80 +152,104 @@ export const AdminNotificationsPage: React.FC = () => {
     : `“${title}” will go to ${channels.map((c) => `${reachOf(c)} ${c === 'in_app' ? 'in the app' : c === 'email' ? 'by email' : 'on WhatsApp (you send each)'}`).join(', ')}. It can't be unsent.`;
 
   return (
-    <div className="admin-reviews">
+    <div className="admin-reviews admin-wide">
       <div>
         <h2 className="page-heading">Send notifications</h2>
         <p className="page-subheading">Message a group of users in the app, by email or on WhatsApp. Welcome, payment, plan and finished-video notices are sent automatically.</p>
       </div>
 
-      <LiveNoticeAdmin />
-
-      <form className="admin-review admin-campaign-form" onSubmit={(e) => { e.preventDefault(); if (ready) setConfirming(true); }}>
-        <div className="admin-campaign-grid">
-          <label className="input-label">
-            Send to
-            <select className="input-field" value={audience} onChange={(e) => setAudience(e.target.value as MessageAudience)}>
-              {AUDIENCES.map((a) => (
-                <option key={a.value} value={a.value}>{a.label}{a.value !== 'user' && reach[a.value] ? ` (${reach[a.value]!.in_app})` : ''}</option>
-              ))}
-            </select>
-          </label>
-          {audience === 'user' && (
-            <label className="input-label">
-              User&apos;s email
-              <input className="input-field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" required />
-            </label>
-          )}
-        </div>
-
-        <fieldset className="msg-channels">
-          <legend className="input-label">Send by</legend>
-          {CHANNELS.map((c) => {
-            const n = reachOf(c.value);
-            return (
-              <label key={c.value} className={`msg-channel ${channels.includes(c.value) ? 'is-on' : ''}`}>
-                <input type="checkbox" checked={channels.includes(c.value)} onChange={() => toggleChannel(c.value)} />
-                {c.icon}
-                <span>
-                  <strong>{c.label}</strong>{n !== null && <span className="admin-muted"> · {n} {n === 1 ? 'person' : 'people'}</span>}
-                  <small>{c.hint}</small>
-                </span>
+      <div className="msg-compose">
+        <form className="admin-review admin-campaign-form msg-form" onSubmit={(e) => { e.preventDefault(); if (ready) setConfirming(true); }}>
+          <section className="msg-step" aria-labelledby="msg-step-who">
+            <h3 id="msg-step-who" className="msg-step-title"><span>1</span> Who gets it</h3>
+            <div className="admin-campaign-grid">
+              <label className="input-label">
+                Send to
+                <select className="input-field" value={audience} onChange={(e) => setAudience(e.target.value as MessageAudience)}>
+                  <optgroup label="By plan">
+                    {PLAN_AUDIENCES.map((a) => <option key={a.value} value={a.value}>{a.label}{reach[a.value] ? ` (${reach[a.value]!.in_app})` : ''}</option>)}
+                  </optgroup>
+                  <optgroup label="By how they use the site">
+                    {SEGMENT_AUDIENCES.map((a) => <option key={a.value} value={a.value}>{a.label}{reach[a.value] ? ` (${reach[a.value]!.in_app})` : ''}</option>)}
+                  </optgroup>
+                  <optgroup label="One person">
+                    <option value="user">One user (by email)</option>
+                  </optgroup>
+                </select>
               </label>
-            );
-          })}
-        </fieldset>
+              {audience === 'user' && (
+                <label className="input-label">
+                  User&apos;s email
+                  <input className="input-field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" required />
+                </label>
+              )}
+            </div>
+            {AUDIENCES.find((a) => a.value === audience)?.hint && <p className="admin-review-role">{AUDIENCES.find((a) => a.value === audience)!.hint}</p>}
+          </section>
 
-        <div className="input-label">
-          Type
-          <div className="msg-chips" role="radiogroup" aria-label="Type of message">
-            {CATEGORIES.map((c) => (
-              <button key={c} type="button" role="radio" aria-checked={category === c} className={`msg-chip ${category === c ? 'is-on' : ''}`} onClick={() => setCategory(c)}>
-                {CATEGORY_LABELS[c]}
-              </button>
-            ))}
+          <section className="msg-step" aria-labelledby="msg-step-how">
+            <h3 id="msg-step-how" className="msg-step-title"><span>2</span> How</h3>
+            <fieldset className="msg-channels">
+              <legend className="sr-only">Send by</legend>
+              {CHANNELS.map((c) => {
+                const n = reachOf(c.value);
+                return (
+                  <label key={c.value} className={`msg-channel ${channels.includes(c.value) ? 'is-on' : ''}`}>
+                    <input type="checkbox" checked={channels.includes(c.value)} onChange={() => toggleChannel(c.value)} />
+                    {c.icon}
+                    <span>
+                      <strong>{c.label}</strong>{n !== null && <span className="admin-muted"> · {n} {n === 1 ? 'person' : 'people'}</span>}
+                      <small>{c.hint}</small>
+                    </span>
+                  </label>
+                );
+              })}
+            </fieldset>
+          </section>
+
+          <section className="msg-step" aria-labelledby="msg-step-what">
+            <h3 id="msg-step-what" className="msg-step-title"><span>3</span> Message</h3>
+            <div className="input-label">
+              Type
+              <div className="msg-chips" role="radiogroup" aria-label="Type of message">
+                {CATEGORIES.map((c) => (
+                  <button key={c} type="button" role="radio" aria-checked={category === c} className={`msg-chip ${category === c ? 'is-on' : ''}`} onClick={() => setCategory(c)}>
+                    {CATEGORY_LABELS[c]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="input-label">
+              <span className="msg-label-row">Title <small className="admin-muted">{title.length}/120</small></span>
+              <input className="input-field" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="e.g. New: captions behind the person" required />
+            </label>
+            <label className="input-label">
+              <span className="msg-label-row">Message <small className="admin-muted">{body.length}/2000</small></span>
+              <textarea className="input-field" rows={5} value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} placeholder="What you want to tell them. සිංහල works too." required />
+            </label>
+            <div className="admin-campaign-grid">
+              <label className="input-label">
+                Button link (optional)
+                <input className="input-field" value={link} onChange={(e) => setLink(e.target.value)} maxLength={255} placeholder="/billing, /projects/create or https://…" />
+              </label>
+              <label className="input-label">
+                Button text
+                <input className="input-field" value={buttonLabel} onChange={(e) => setButtonLabel(e.target.value)} maxLength={40} placeholder="e.g. Get the offer" disabled={!link.trim()} />
+              </label>
+            </div>
+          </section>
+
+          {error && <div className="form-alert" role="alert">{error}</div>}
+          <div className="msg-send-bar">
+            <span className="admin-review-role">
+              {audience === 'user' ? (email ? `To ${email}` : 'Add the email') : `${channels.map((c) => `${reachOf(c)} ${c === 'in_app' ? 'in app' : c === 'email' ? 'by email' : 'on WhatsApp'}`).join(' · ') || 'Pick at least one way to send'}`}
+            </span>
+            <Button type="submit" disabled={!ready} startIcon={<Send size={15} aria-hidden="true" />}>Review and send</Button>
           </div>
-        </div>
+        </form>
 
-        <label className="input-label">
-          Title
-          <input className="input-field" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="e.g. New: captions behind the person" required />
-        </label>
-        <label className="input-label">
-          Message
-          <textarea className="input-field" rows={4} value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} placeholder="What you want to tell them. සිංහල works too." required />
-        </label>
-        <div className="admin-campaign-grid">
-          <label className="input-label">
-            Button link (optional)
-            <input className="input-field" value={link} onChange={(e) => setLink(e.target.value)} maxLength={255} placeholder="/billing, /projects/create or https://…" />
-          </label>
-          <label className="input-label">
-            Button text
-            <input className="input-field" value={buttonLabel} onChange={(e) => setButtonLabel(e.target.value)} maxLength={40} placeholder="e.g. Get the offer" disabled={!link.trim()} />
-          </label>
-        </div>
-
-        <div className="admin-campaign-preview">
+        <aside className="admin-review msg-preview" aria-label="Preview">
+          <h3 className="msg-step-title">Preview</h3>
           <div className="admin-tabs" role="tablist" aria-label="Preview">
             {CHANNELS.map((c) => (
               <button key={c.value} type="button" role="tab" aria-selected={preview === c.value} className={`admin-tab ${preview === c.value ? 'is-on' : ''}`} onClick={() => setPreview(c.value)}>
@@ -245,13 +277,14 @@ export const AdminNotificationsPage: React.FC = () => {
             </div>
           )}
           {preview === 'whatsapp' && <div className="msg-preview-wa">{waPreview}</div>}
-        </div>
+          {!channels.includes(preview) && <p className="admin-review-role">This way is not picked in step 2.</p>}
+        </aside>
+      </div>
 
-        {error && <div className="form-alert" role="alert">{error}</div>}
-        <div className="admin-review-actions">
-          <Button type="submit" disabled={!ready} startIcon={<Send size={15} aria-hidden="true" />}>Send</Button>
-        </div>
-      </form>
+      <section aria-labelledby="live-title" className="msg-live">
+        <h3 id="live-title" className="admin-user-h">Banner on every page</h3>
+        <LiveNoticeAdmin />
+      </section>
 
       <h3 className="admin-user-h">Sent messages</h3>
       {sent?.length === 0 && <p className="admin-empty">Nothing sent yet.</p>}

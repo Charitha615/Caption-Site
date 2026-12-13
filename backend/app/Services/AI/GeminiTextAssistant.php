@@ -71,17 +71,22 @@ class GeminiTextAssistant implements TextAssistantInterface
         return array_slice($this->lines($prompt, null, 0.9), 0, 8);
     }
 
-    public function highlights(array $lines, int $count): array
+    public function highlights(array $lines, int $count, int $minSeconds = 5, int $maxSeconds = 60): array
     {
         $transcript = implode("\n", array_map(fn ($l) => sprintf('[%.1f-%.1f] %s', $l['start'], $l['end'], $l['text']), $lines));
-        $prompt = "Here is a timed video transcript (seconds). Pick the {$count} most interesting, quotable or important moments for short clips.\n"
-            ."Each moment should be a self-contained 5–60 second range made of whole lines, using the times given. Do not overlap moments.\n"
-            ."Give each a short title and a one-sentence reason, in the transcript's language.\n"
+        $prompt = "Here is a timed video transcript (seconds). Pick the {$count} best moments to post on their own as Shorts / Reels / TikToks.\n"
+            ."Each moment must make sense without the rest of the video: it starts with a strong first line (a question, a surprising claim, a story starting) and ends on a complete thought, not mid-sentence.\n"
+            ."Each moment is a {$minSeconds}–{$maxSeconds} second range made of whole lines, using the times given. Do not overlap moments.\n"
+            ."For each give, in the transcript's language: a short title; a one-sentence reason it works; a hook of at most 8 words to show on screen at the start (makes people stop scrolling, not clickbait).\n"
+            ."Also give a score from 1 to 10 for how likely it is to do well on its own.\n"
             ."Transcript:\n{$transcript}";
         $schema = ['type' => 'OBJECT', 'properties' => ['moments' => ['type' => 'ARRAY', 'items' => [
             'type' => 'OBJECT',
-            'properties' => ['start' => ['type' => 'NUMBER'], 'end' => ['type' => 'NUMBER'], 'title' => ['type' => 'STRING'], 'reason' => ['type' => 'STRING']],
-            'required' => ['start', 'end', 'title', 'reason'],
+            'properties' => [
+                'start' => ['type' => 'NUMBER'], 'end' => ['type' => 'NUMBER'], 'title' => ['type' => 'STRING'], 'reason' => ['type' => 'STRING'],
+                'hook' => ['type' => 'STRING'], 'score' => ['type' => 'INTEGER'],
+            ],
+            'required' => ['start', 'end', 'title', 'reason', 'hook', 'score'],
         ]]], 'required' => ['moments']];
 
         $answer = $this->ask($prompt, $schema, 0.3);
@@ -92,7 +97,14 @@ class GeminiTextAssistant implements TextAssistantInterface
             $start = max($first, (float) ($m['start'] ?? 0));
             $end = min($last, (float) ($m['end'] ?? 0));
             if ($end - $start >= 1) {
-                $moments[] = ['start' => round($start, 2), 'end' => round($end, 2), 'title' => trim((string) ($m['title'] ?? '')), 'reason' => trim((string) ($m['reason'] ?? ''))];
+                $moments[] = [
+                    'start' => round($start, 2),
+                    'end' => round($end, 2),
+                    'title' => trim((string) ($m['title'] ?? '')),
+                    'reason' => trim((string) ($m['reason'] ?? '')),
+                    'hook' => mb_substr(trim((string) ($m['hook'] ?? '')), 0, 120),
+                    'score' => max(1, min(10, (int) ($m['score'] ?? 5))),
+                ];
             }
         }
         usort($moments, fn ($a, $b) => $a['start'] <=> $b['start']);

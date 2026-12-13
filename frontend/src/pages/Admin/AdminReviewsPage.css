@@ -1,3 +1,5 @@
+@import "../../components/Input/Input.css";
+
 .admin-reviews { display: flex; flex-direction: column; gap: 20px; max-width: 860px; }
 .admin-tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--border-color); }
 .admin-tab {
@@ -117,3 +119,106 @@ iframe.admin-slip { height: 75vh; }
 .msg-wa-list li.is-done { opacity: 0.65; }
 .msg-wa-list small { display: block; color: var(--text-muted); font-size: 0.78rem; }
 .msg-wa-list a { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; text-decoration: none; }
+
+/* Users: how people use the site */
+.admin-insights { display: flex; flex-direction: column; gap: 10px; }
+.admin-segments { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.admin-segment {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; text-align: left;
+  border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-surface); color: var(--text-primary);
+  font: inherit; cursor: pointer; border-left-width: 4px;
+}
+.admin-segment:hover { border-color: var(--brand-primary); }
+.admin-segment.is-on { border-color: var(--brand-primary); background: color-mix(in srgb, var(--brand-primary) 8%, var(--bg-surface)); }
+.admin-segment.is-good { border-left-color: #16a34a; }
+.admin-segment.is-brand { border-left-color: var(--brand-primary); }
+.admin-segment.is-warn { border-left-color: #f59e0b; }
+.admin-segment.is-bad { border-left-color: #ef4444; }
+.admin-segment.is-muted { border-left-color: var(--text-muted); }
+.admin-segment-value { font-size: 1.4rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.admin-segment-label { font-size: 0.8rem; color: var(--text-muted); }
+.admin-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.admin-top-chip { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 0.82rem; cursor: pointer; }
+.admin-top-chip:hover { border-color: var(--brand-primary); }
+.admin-segment-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 14px;
+  border-radius: 12px; background: color-mix(in srgb, var(--brand-primary) 8%, transparent); font-size: 0.88rem;
+}
+.admin-segment-bar-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.admin-segment-bar-actions .btn { display: inline-flex; align-items: center; gap: 5px; text-decoration: none; }
+.admin-activity { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: var(--bg-muted); color: var(--text-muted); }
+.admin-activity.is-good { background: color-mix(in srgb, #16a34a 15%, transparent); color: #15803d; }
+.admin-activity.is-brand { background: color-mix(in srgb, var(--brand-primary) 15%, transparent); color: var(--brand-primary); }
+.admin-activity.is-warn { background: color-mix(in srgb, #f59e0b 18%, transparent); color: #b45309; }
+
+/* Users: profile in the Manage dialog */
+.admin-profile { display: flex; flex-direction: column; gap: 14px; }
+.admin-profile-contact { display: flex; flex-wrap: wrap; gap: 6px; }
+.admin-profile-contact .btn { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.admin-profile-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 16px; margin: 0; }
+.admin-profile-facts dt { font-size: 0.75rem; color: var(--text-muted); }
+.admin-profile-facts dd { margin: 1px 0 0; font-size: 0.88rem; font-weight: 600; overflow-wrap: anywhere; }
+.admin-spark { display: flex; align-items: flex-end; gap: 2px; height: 48px; margin-top: 6px; padding: 4px; border-radius: 8px; background: var(--bg-muted); }
+.admin-spark span { flex: 1; min-width: 2px; border-radius: 2px 2px 0 0; background: color-mix(in srgb, var(--text-muted) 30%, transparent); }
+.admin-spark span.is-on { background: var(--brand-primary); }
+.admin-profile-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.admin-profile-list li { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 8px; background: var(--bg-muted); font-size: 0.86rem; }
+.admin-profile-list li > span:first-child { font-weight: 600; overflow-wrap: anywhere; }
+
+/* Sign-ups: sources and trend */
+.admin-sources-intro { margin-top: -10px; }
+.admin-daily { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; }
+.admin-daily-bars { height: 64px; }
+.admin-sources { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.admin-source { border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-surface); overflow: hidden; }
+.admin-source.is-open { border-color: var(--brand-primary); }
+.admin-source-head {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 0; background: none;
+  color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; flex-wrap: wrap;
+}
+.admin-source-name { display: flex; flex-direction: column; gap: 2px; flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.admin-source-name .admin-muted { font-size: 0.8rem; }
+.admin-source-nums { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.admin-source-chevron { flex: none; color: var(--text-muted); transition: transform 0.15s; }
+.admin-source.is-open .admin-source-chevron { transform: rotate(180deg); }
+.admin-source-people { padding: 0 14px 14px; }
+.admin-source-people a { color: var(--brand-primary); font-weight: 700; text-decoration: none; }
+
+/* Send notifications: compose in steps, preview beside it */
+.admin-reviews.admin-wide { max-width: 1180px; }
+.msg-compose { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: 16px; align-items: start; }
+.msg-form { gap: 18px; }
+.msg-step { display: flex; flex-direction: column; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border-color); }
+.msg-step-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 0.95rem; font-weight: 700; }
+.msg-step-title span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--brand-primary); color: #fff; font-size: 0.75rem; }
+.msg-label-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.msg-send-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.msg-preview { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 10px; }
+.msg-preview .admin-tab { padding: 8px 10px; font-size: 0.85rem; }
+.msg-live { display: flex; flex-direction: column; }
+@media (max-width: 900px) {
+  .msg-compose { grid-template-columns: 1fr; }
+  .msg-preview { position: static; }
+}
+@media (max-width: 600px) {
+  .admin-review { padding: 14px; }
+  .msg-send-bar .btn { width: 100%; justify-content: center; }
+  .msg-channels { grid-template-columns: 1fr; }
+}
+
+/* Long example links wrap instead of widening the page on phones. */
+.admin-reviews .page-subheading code { overflow-wrap: anywhere; word-break: break-word; }
+@media (max-width: 600px) {
+  .admin-reviews { gap: 16px; }
+  .admin-segments { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-segment { padding: 10px 12px; }
+  .admin-user-select { flex: 1 1 140px; }
+  .admin-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-stat-value { font-size: 1.3rem; }
+  .admin-source-nums { gap: 2px 10px; font-size: 0.8rem; }
+  .admin-profile-facts { grid-template-columns: 1fr 1fr; }
+}
+
+/* The shared label style centres its content; admin forms stack label text above a full-width field. */
+.admin-reviews .input-label { align-items: stretch; text-align: left; }
+.admin-reviews .input-label .msg-chips { justify-content: flex-start; }

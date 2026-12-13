@@ -317,3 +317,9 @@
 .caption-original { font-size: 0.8rem; color: var(--text-muted); }
 .caption-original summary { cursor: pointer; width: fit-content; }
 .caption-original p { margin: 4px 0 0; line-height: 1.6; }
+
+/* Phones: the project's buttons wrap and fill the row instead of running off the screen. */
+.project-actions-row { flex-wrap: wrap; }
+@media (max-width: 600px) {
+  .project-actions-row > * { flex: 1 1 100%; justify-content: center; }
+}

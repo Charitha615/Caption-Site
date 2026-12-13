@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type MobileTab = 'captions' | 'edit' | 'style';
+export type MobileTab = 'captions' | 'edit' | 'style' | 'more';
 
 /** Pure presentation state: panels, dialogs, modes. Never persisted. */
 interface UIState {

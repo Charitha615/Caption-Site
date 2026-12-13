@@ -10,14 +10,35 @@ export interface SignupSourceRow {
   /** Name of the admin's campaign link with these tags, if there is one. */
   link_name?: string | null;
   signups: number;
+  /** Of those sign-ups, how many have used the app (made captions, exported, used AI…). */
+  active: number;
   /** Of those sign-ups, how many have an approved Pro payment. */
   paid: number;
+  /** What they paid in total (approved payments). */
+  revenue: number;
+  last_signup_at: string | null;
 }
 
 export interface SignupReport {
   days: SignupPeriod;
-  totals: { signups: number; paid: number; tracked: number };
+  totals: { signups: number; paid: number; tracked: number; active: number; revenue: number };
+  currency: string;
+  /** Sign-ups per day (the last 90 days for "all time"). */
+  daily: Array<{ date: string; signups: number }>;
   sources: SignupSourceRow[];
+}
+
+/** One person who signed up from a source. */
+export interface SignupPerson {
+  uuid: string;
+  name: string;
+  email: string;
+  plan: string;
+  plan_label: string;
+  projects: number;
+  actions: number;
+  paid: number;
+  created_at: string | null;
 }
 
 /** Admin: where sign-ups come from (UTM tags captured on the first visit). */
@@ -26,6 +47,13 @@ export const adminSignupService = {
   async report(days: SignupPeriod): Promise<SignupReport> {
     const res = await apiClient.get<ApiResponse<SignupReport>>('/admin/signups', { params: { days } });
     return res.data.data;
+  },
+
+  /** The people behind one row of the report. */
+  async people(days: SignupPeriod, row: Pick<SignupSourceRow, 'source' | 'medium' | 'campaign'>): Promise<SignupPerson[]> {
+    const params = { days, source: row.source ?? '', medium: row.medium ?? '', campaign: row.campaign ?? '' };
+    const res = await apiClient.get<ApiResponse<{ users: SignupPerson[] }>>('/admin/signups/users', { params });
+    return res.data.data.users;
   },
 };
 

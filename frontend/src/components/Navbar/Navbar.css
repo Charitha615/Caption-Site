@@ -203,3 +203,16 @@
   .navbar-user-info-text { display: none; }
   .navbar-title { font-size: 1.05rem; }
 }
+
+/* Phones: keep everything on one row: the title shortens, the keyboard-shortcuts button goes (no
+   keyboard on a phone) and the account button is just the avatar. */
+.navbar-left { min-width: 0; }
+.navbar-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@media (max-width: 600px) {
+  .app-navbar { padding: 0 12px; gap: 8px; }
+  .navbar-left { gap: 10px; }
+  .navbar-right { gap: 6px; flex: none; }
+  .navbar-help-btn { display: none; }
+  .navbar-user-btn { padding: 3px; gap: 0; }
+  .navbar-user-btn > svg { display: none; }
+}

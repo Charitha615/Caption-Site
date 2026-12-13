@@ -59,6 +59,20 @@ export function subtitleStyle(): Partial<TextStyle> {
 interface Snapshot {
   tracks: Track[];
   clips: Clip[];
+  /** Kept only by steps that change the frame shape too (reframing, making a Short). */
+  aspect?: AspectRatio;
+}
+
+/** A video clip's new framing from auto-reframe: its transform and the keyframes that follow the speaker. */
+export interface ReframePlan {
+  transform: Partial<Transform>;
+  keyframes: Keyframes;
+}
+
+/** A spoken word to cut out of a subtitle line: the line and the word's position in it. */
+export interface WordCut {
+  clipId: string;
+  index: number;
 }
 
 const HISTORY_LIMIT = 100;
@@ -219,6 +233,18 @@ export interface VideoEditorState extends Snapshot {
   nudgeSubtitleLine: (id: string, by: number) => void;
   /** Cuts these time ranges out of every track and closes the gaps (silence removal, keeping highlights). */
   removeRanges: (ranges: [number, number][]) => void;
+  /**
+   * Cuts spoken words (fillers, repeats) out of the video: the words leave their subtitle lines and
+   * the time ranges leave every track, as one undo step.
+   */
+  removeWords: (words: WordCut[], ranges: [number, number][]) => void;
+  /** Sets the frame shape and the new framing of video clips (auto-reframe), as one undo step. */
+  applyReframe: (aspect: AspectRatio, plans: Record<string, ReframePlan>) => void;
+  /**
+   * Turns the timeline into one Short: keeps only [from, to), sets the frame shape, applies reframe
+   * plans (worked out on `cutToRange` of the same range) and adds a hook title at the top. One undo step.
+   */
+  makeShort: (range: [number, number], aspect: AspectRatio, plans: Record<string, ReframePlan>, hook?: string) => void;
   /** Points a clip at another media item with the same timing (e.g. a cleaned-up recording), optionally from a new in-point. */
   replaceClipMedia: (id: string, mediaId: string, offset?: number) => void;
   /** Adds text clips one after another (e.g. a script) as one undo step, each on a text track free at its time. */
@@ -347,6 +373,94 @@ function keptPieces(from: number, to: number, ranges: [number, number][]): [numb
   return pieces.filter(([a, b]) => b - a >= MIN_CLIP_DURATION / 2);
 }
 
+/** Timeline time `t` after the (merged) ranges are cut out. */
+const shiftedTime = (t: number, ranges: [number, number][]) => t - ranges.reduce((sum, [a, b]) => sum + Math.max(0, Math.min(b, t) - a), 0);
+
+/**
+ * The clips after cutting the (merged) ranges out of every track and closing the gaps. A clip's first
+ * piece keeps its id, so work done on the cut clips (e.g. reframe plans) applies to the real ones.
+ */
+export function cutRanges(clips: Clip[], ranges: [number, number][]): Clip[] {
+  if (ranges.length === 0) return clips;
+  const next: Clip[] = [];
+  for (const c of clips) {
+    const end = clipEnd(c);
+    if (c.kind === 'text' && c.words?.length) {
+      // A spoken subtitle line shrinks around the cut instead of splitting into copies of its text,
+      // and its word timings move with the sound.
+      const start = shiftedTime(c.start, ranges);
+      const duration = shiftedTime(end, ranges) - start;
+      if (duration < MIN_CLIP_DURATION / 2) continue;
+      const at = (t: number) => Math.min(duration, Math.max(0, shiftedTime(c.start + t, ranges) - start));
+      next.push({ ...c, start, duration, words: c.words.map((w) => ({ text: w.text, t: at(w.t), e: at(w.e) })) });
+      continue;
+    }
+    keptPieces(c.start, end, ranges).forEach(([a, b], i) => {
+      const shift = a - c.start;
+      const length = b - a;
+      next.push({
+        ...c,
+        id: i === 0 ? c.id : uid('clip'),
+        start: shiftedTime(a, ranges),
+        duration: length,
+        offset: hasSource(c) ? c.offset + shift * c.speed : c.offset,
+        fadeIn: a === c.start ? Math.min(c.fadeIn, length) : 0,
+        fadeOut: b === end ? Math.min(c.fadeOut, length) : 0,
+        transitionIn: a === c.start ? c.transitionIn : { ...NO_TRANSITION },
+        transitionOut: b === end ? c.transitionOut : { ...NO_TRANSITION },
+        keyframes: shift ? retimeKeyframes(c.keyframes, (t) => t - shift) : c.keyframes,
+        words: (shift ? shiftWords(c.words, shift) : c.words)?.filter((w) => w.t < length),
+        style: c.style && i > 0 ? { ...c.style, animation: 'none' } : c.style,
+      });
+    });
+  }
+  return next;
+}
+
+/** Everything on a timeline `total` seconds long outside [from, to). */
+const outsideOf = ([from, to]: [number, number], total: number): [number, number][] =>
+  mergeRanges([[0, from], [to, Math.max(to, total)]]);
+
+/** Only the part [from, to) of the timeline, starting at 0 (to export or preview one Short). */
+export const cutToRange = (clips: Clip[], range: [number, number]) =>
+  cutRanges(clips, outsideOf(range, totalDuration(clips)));
+
+/** Clips with reframe plans applied (their transform and the keyframes the plan names). */
+export function withPlans(clips: Clip[], plans: Record<string, ReframePlan>): Clip[] {
+  return clips.map((c) => {
+    const plan = plans[c.id];
+    if (!plan) return c;
+    return { ...c, transform: { ...c.transform, ...plan.transform }, keyframes: withoutEmpty({ ...c.keyframes, ...plan.keyframes }) };
+  });
+}
+
+/** Subtitle lines without the given words (text and word timings stay one-to-one). */
+export function withoutWords(clips: Clip[], cuts: WordCut[]): Clip[] {
+  const byClip = new Map<string, Set<number>>();
+  for (const cut of cuts) byClip.set(cut.clipId, (byClip.get(cut.clipId) ?? new Set()).add(cut.index));
+  return clips.map((c) => {
+    const drop = byClip.get(c.id);
+    if (!drop || !c.text) return c;
+    const tokens = c.text.split(/\s+/).filter(Boolean);
+    const kept = tokens.filter((_, i) => !drop.has(i));
+    const words = c.words && c.words.length === tokens.length ? c.words.filter((_, i) => !drop.has(i)) : undefined;
+    return { ...c, text: kept.join(' '), words };
+  }).filter((c) => !byClip.has(c.id) || c.text);
+}
+
+/** A Short's hook: big bold text at the top for the first few seconds. */
+export const HOOK_SECONDS = 3;
+export function hookClip(trackId: string, text: string, total: number): Clip {
+  return newClip({
+    trackId,
+    kind: 'text',
+    start: 0,
+    duration: Math.max(MIN_CLIP_DURATION, Math.min(HOOK_SECONDS, total || HOOK_SECONDS)),
+    text,
+    style: { ...DEFAULT_TEXT_STYLE, fontSize: 64, y: 0.16, background: 'rgba(0, 0, 0, 0.72)', animation: 'pop', bold: true },
+  });
+}
+
 function withoutEmpty(keyframes: Keyframes): Keyframes {
   const out: Keyframes = {};
   for (const [prop, keys] of Object.entries(keyframes) as [AnimProp, Keyframes[AnimProp]][]) {
@@ -366,8 +480,9 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
       if ('selectedId' in p && !('selectedIds' in p)) return { ...p, selectedIds: p.selectedId ? [p.selectedId] : [] };
       return p;
     }, replace as false)) as typeof rawSet;
-  const snapshot = (): Snapshot => ({ tracks: get().tracks, clips: get().clips });
-  const record = () => set((s) => ({ past: [...s.past, snapshot()].slice(-HISTORY_LIMIT), future: [] }));
+  const snapshot = (withAspect = false): Snapshot =>
+    withAspect ? { tracks: get().tracks, clips: get().clips, aspect: get().aspect } : { tracks: get().tracks, clips: get().clips };
+  const record = (withAspect = false) => set((s) => ({ past: [...s.past, snapshot(withAspect)].slice(-HISTORY_LIMIT), future: [] }));
   let lastEdit = { id: '', at: 0 };
   /** One undo step for a run of changes with the same key close together (none: always a new step). */
   const recordMerged = (key?: string) => {
@@ -406,6 +521,14 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
     const trackId = freeTrack('video', playhead, duration);
     const clip = newClip({ trackId, kind: 'color', start: playhead, duration, fill: { ...fill }, label });
     set((s) => ({ clips: [...s.clips, clip], selectedId: clip.id }));
+  };
+
+  /** Cuts merged ranges out of every track (no history entry). */
+  const applyCut = (ranges: [number, number][]) => {
+    if (ranges.length === 0) return;
+    const { selectedId, playhead } = get();
+    const next = cutRanges(get().clips, ranges);
+    set({ clips: next, selectedId: next.some((c) => c.id === selectedId) ? selectedId : null, playhead: shiftedTime(playhead, ranges) });
   };
 
   return {
@@ -454,12 +577,12 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
     undo: () => {
       const prev = get().past.at(-1);
       if (!prev) return;
-      set((s) => ({ ...prev, past: s.past.slice(0, -1), future: [snapshot(), ...s.future], selectedId: null }));
+      set((s) => ({ ...prev, past: s.past.slice(0, -1), future: [snapshot(prev.aspect !== undefined), ...s.future], selectedId: null }));
     },
     redo: () => {
       const next = get().future[0];
       if (!next) return;
-      set((s) => ({ ...next, future: s.future.slice(1), past: [...s.past, snapshot()], selectedId: null }));
+      set((s) => ({ ...next, future: s.future.slice(1), past: [...s.past, snapshot(next.aspect !== undefined)], selectedId: null }));
     },
 
     addMediaClip: (mediaId, at) => {
@@ -960,32 +1083,36 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
       if (ranges.length === 0) return;
       record();
       lastEdit = { id: '', at: 0 };
-      /** Timeline time after the cuts. */
-      const moved = (t: number) => t - ranges.reduce((sum, [a, b]) => sum + Math.max(0, Math.min(b, t) - a), 0);
-      const next: Clip[] = [];
-      for (const c of get().clips) {
-        const end = clipEnd(c);
-        keptPieces(c.start, end, ranges).forEach(([a, b], i) => {
-          const shift = a - c.start;
-          const length = b - a;
-          next.push({
-            ...c,
-            id: i === 0 ? c.id : uid('clip'),
-            start: moved(a),
-            duration: length,
-            offset: hasSource(c) ? c.offset + shift * c.speed : c.offset,
-            fadeIn: a === c.start ? Math.min(c.fadeIn, length) : 0,
-            fadeOut: b === end ? Math.min(c.fadeOut, length) : 0,
-            transitionIn: a === c.start ? c.transitionIn : { ...NO_TRANSITION },
-            transitionOut: b === end ? c.transitionOut : { ...NO_TRANSITION },
-            keyframes: shift ? retimeKeyframes(c.keyframes, (t) => t - shift) : c.keyframes,
-            words: (shift ? shiftWords(c.words, shift) : c.words)?.filter((w) => w.t < length),
-            style: c.style && i > 0 ? { ...c.style, animation: 'none' } : c.style,
-          });
-        });
+      applyCut(ranges);
+    },
+
+    removeWords: (words, input) => {
+      const ranges = mergeRanges(input);
+      if (words.length === 0 && ranges.length === 0) return;
+      record();
+      lastEdit = { id: '', at: 0 };
+      set((s) => ({ clips: withoutWords(s.clips, words) }));
+      applyCut(ranges);
+    },
+
+    applyReframe: (aspect, plans) => {
+      record(true);
+      lastEdit = { id: '', at: 0 };
+      set((s) => ({ aspect, clips: withPlans(s.clips, plans) }));
+    },
+
+    makeShort: (range, aspect, plans, hook) => {
+      const total = totalDuration(get().clips);
+      record(true);
+      lastEdit = { id: '', at: 0 };
+      applyCut(outsideOf(range, total));
+      set((s) => ({ aspect, clips: withPlans(s.clips, plans), playhead: 0 }));
+      const text = hook?.trim();
+      if (text) {
+        const trackId = get().addTrack('text', 'top');
+        const clip = hookClip(trackId, text, totalDuration(get().clips));
+        set((s) => ({ clips: [...s.clips, clip] }));
       }
-      const { selectedId, playhead } = get();
-      set({ clips: next, selectedId: next.some((c) => c.id === selectedId) ? selectedId : null, playhead: moved(playhead) });
     },
 
     replaceClipMedia: (id, mediaId, offset) => {

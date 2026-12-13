@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Payment;
 use App\Models\Project;
 use App\Models\UsageRecord;
 use App\Models\User;
@@ -27,6 +28,7 @@ class AdminUsersTest extends TestCase
         $other = User::factory()->create();
 
         $this->withHeaders($headers)->getJson('/api/admin/users')->assertForbidden();
+        $this->withHeaders($headers)->getJson('/api/admin/users/insights')->assertForbidden();
         $this->withHeaders($headers)->putJson("/api/admin/users/{$other->uuid}/plan", ['plan' => 'unlimited'])->assertForbidden();
         $this->assertNotSame('unlimited', $other->refresh()->plan);
     }
@@ -45,6 +47,57 @@ class AdminUsersTest extends TestCase
             ->assertJsonCount(1, 'data.users')->assertJsonPath('data.users.0.uuid', $pro->uuid);
         $this->withHeaders($headers)->getJson('/api/admin/users?search=Nimal')->assertJsonCount(1, 'data.users');
         $this->withHeaders($headers)->getJson('/api/admin/users?plan=free')->assertJsonMissing(['uuid' => $pro->uuid]);
+    }
+
+    public function test_groups_users_by_how_they_use_the_site_and_sorts_by_activity(): void
+    {
+        [$admin, $headers] = $this->admin();
+        $act = fn (User $u, int $n, $at = null) => collect(range(1, $n))->each(fn () => UsageRecord::create(['user_id' => $u->id, 'action' => UsageRecord::ACTION_AI_REQUEST, 'quantity' => 1, 'unit' => 'requests'])
+            ->forceFill(['created_at' => $at ?? now()])->save());
+        $idle = User::factory()->create(['created_at' => now()->subDays(20)]);
+        $heavyFree = User::factory()->create(['created_at' => now()->subDays(20)]);
+        $act($heavyFree, 16);
+        $old = User::factory()->create(['created_at' => now()->subDays(90)]);
+        $act($old, 2, now()->subDays(60));
+        $ending = User::factory()->pro()->create(['plan_expires_at' => now()->addDays(5), 'created_at' => now()->subDays(20)]);
+        $lapsed = User::factory()->create(['plan' => 'pro', 'plan_expires_at' => now()->subDays(3), 'created_at' => now()->subDays(20)]);
+        $admin->forceFill(['created_at' => now()->subDays(20)])->save();
+
+        $segment = fn (string $s) => collect($this->withHeaders($headers)->getJson("/api/admin/users?segment={$s}")->assertOk()->json('data.users'))->pluck('uuid')->all();
+        $this->assertContains($idle->uuid, $segment('never_used'));
+        $this->assertNotContains($heavyFree->uuid, $segment('never_used'));
+        $this->assertSame([$heavyFree->uuid], $segment('power'));
+        $this->assertSame([$heavyFree->uuid], $segment('free_heavy'));
+        $this->assertSame([$old->uuid], $segment('dormant'));
+        $this->assertSame([$ending->uuid], $segment('pro_ending'));
+        $this->assertSame([$lapsed->uuid], $segment('lapsed'));
+        $this->assertSame([], $segment('new'));
+
+        $users = $this->withHeaders($headers)->getJson('/api/admin/users?sort=usage')->json('data.users');
+        $this->assertSame($heavyFree->uuid, $users[0]['uuid']);
+        $this->assertSame(16, $users[0]['actions_30d']);
+
+        $insights = $this->withHeaders($headers)->getJson('/api/admin/users/insights')->assertOk();
+        $insights->assertJsonPath('data.segments.power', 1)->assertJsonPath('data.segments.lapsed', 1)->assertJsonPath('data.top.0.uuid', $heavyFree->uuid);
+    }
+
+    public function test_user_details_show_contact_activity_payments_and_projects(): void
+    {
+        [, $headers] = $this->admin();
+        $user = User::factory()->create(['whatsapp_number' => '+94755173298', 'whatsapp_opt_in' => true]);
+        Project::factory()->create(['user_id' => $user->id, 'name' => 'Kandy vlog']);
+        UsageRecord::create(['user_id' => $user->id, 'action' => UsageRecord::ACTION_CAPTION_GENERATION, 'quantity' => 2.5, 'unit' => 'minutes']);
+        Payment::factory()->approved()->create(['user_id' => $user->id, 'amount' => 490]);
+
+        $details = $this->withHeaders($headers)->getJson("/api/admin/users/{$user->uuid}")->assertOk()->json('data.user.details');
+
+        $this->assertSame('+94755173298', $details['whatsapp_number']);
+        $this->assertTrue($details['whatsapp_opt_in']);
+        $this->assertSame(490, $details['paid_total']);
+        $this->assertSame(['times' => 1, 'amount' => 2.5], $details['totals']['caption_generation']);
+        $this->assertSame('Kandy vlog', $details['recent_projects'][0]['name']);
+        $this->assertCount(30, $details['activity']);
+        $this->assertSame(1, end($details['activity'])['actions']);
     }
 
     public function test_admin_can_give_unlimited_with_no_end_date_and_it_has_no_limits(): void

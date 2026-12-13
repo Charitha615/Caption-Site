@@ -1,69 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
-import { AudioWaveform, Link2, Loader2, Mic2, MessagesSquare, Plus, Scissors, Sparkles, Star, Trash2, Type, Wand2, X } from 'lucide-react';
+import { AudioWaveform, Crop, Eraser, Film, Link2, Mic2, MessagesSquare, Plus, Scissors, Sparkles, Trash2, Type, Wand2, X } from 'lucide-react';
 import { useToastStore } from '../../../stores/toastStore';
 import {
-  BUILT_IN_VOICES, aiErrorMessage, aiService, type DialogueSpeaker, type Moment, type TextLanguage, type VoiceOption,
+  BUILT_IN_VOICES, aiErrorMessage, aiService, type DialogueSpeaker, type TextLanguage, type VoiceOption,
 } from '../ai/aiService';
 import { MAX_CAST, makeDialogue, parseScript, splitDialogue } from '../ai/dialogue';
 import { cleanClipAudio } from '../ai/cleanAudio';
 import { makeVoiceOver, splitSpeechText, type VoiceOverProgress } from '../ai/voiceOver';
 import { DEFAULT_SILENCE, SPEECH_RATE, findSilences, mixTimeline } from '../ai/timelineAudio';
-import { clipEnd, formatTime } from '../model';
-import { mergeRanges, totalDuration, useVideoEditorStore } from '../store';
+import { useVideoEditorStore } from '../store';
 import { useImportFiles } from '../useImportFiles';
 import { Link } from 'react-router-dom';
 import { usePlan } from '../../../hooks/usePlan';
 import { ExpressionPicker, StylePicker, VoiceSelect } from './VoicePicker';
 import { KeepAlive } from './KeepAlive';
 import { awayAction, trackTask, useTaskState } from '../tasks';
+import { Spin, useTask, useTranscript } from './aiToolsShared';
+import { Fillers, Reframe, Shorts } from './ShortsTools';
 
 const LANGUAGES: { value: TextLanguage; label: string }[] = [
   { value: 'si', label: 'Sinhala' },
   { value: 'en', label: 'English' },
   { value: 'ta', label: 'Tamil' },
 ];
-
-/** What each job is called while it runs (the app shows it outside the editor too). */
-const TASK_LABELS: Record<string, string> = {
-  dialogue: 'Making a conversation voice-over',
-  voice: 'Making a voice-over',
-  find: 'Finding pauses',
-  clean: 'Removing noise',
-  script: 'Writing a script',
-  titles: 'Suggesting titles',
-  highlights: 'Finding highlights',
-};
-
-/**
- * Runs one job at a time and shows its error as a toast. The job and its "busy" state live in the
- * task store under `scope`, so it carries on when the panel or the editor page is closed.
- */
-function useTask(scope: string) {
-  const [busy, setBusy] = useTaskState<string | null>(`${scope}.busy`, null);
-  const run = async (name: string, fn: () => Promise<void>) => {
-    setBusy(name);
-    try {
-      await trackTask(TASK_LABELS[name] ?? 'AI tool', fn);
-    } catch (err) {
-      useToastStore.getState().addToast({ type: 'error', message: await aiErrorMessage(err), action: awayAction() });
-    } finally {
-      setBusy(null);
-    }
-  };
-  return { busy, run };
-}
-
-const Spin = ({ on, icon }: { on: boolean; icon: React.ReactNode }) => (on ? <Loader2 size={14} className="ve-spin" aria-hidden="true" /> : <>{icon}</>);
-
-/** Everything said in the visible subtitles, for titles and highlights. */
-function useTranscript() {
-  const tracks = useVideoEditorStore((s) => s.tracks);
-  const clips = useVideoEditorStore((s) => s.clips);
-  const track = tracks.find((t) => t.subtitles && !t.hidden) ?? tracks.find((t) => t.subtitles);
-  return track
-    ? clips.filter((c) => c.trackId === track.id && c.text?.trim()).sort((a, b) => a.start - b.start).map((c) => ({ start: c.start, end: clipEnd(c), text: c.text!.trim() }))
-    : [];
-}
 
 /** The voice list from the server (AI Studio's catalogue), loaded once. */
 let voiceList: Promise<VoiceOption[]> | null = null;
@@ -452,60 +411,6 @@ function TitleIdeas() {
   );
 }
 
-function Highlights() {
-  const transcript = useTranscript();
-  const [count, setCount] = useTaskState('ai.Highlights.count', 3);
-  const [moments, setMoments] = useTaskState<Moment[]>('ai.Highlights.moments', []);
-  const { busy, run } = useTask('ai.Highlights');
-  const { setPlayhead, removeRanges } = useVideoEditorStore.getState();
-  const keepOnly = () => {
-    const total = totalDuration(useVideoEditorStore.getState().clips);
-    const keep = mergeRanges(moments.map((m) => [m.start, m.end]));
-    const cut: [number, number][] = [];
-    let cursor = 0;
-    for (const [a, b] of keep) {
-      if (a > cursor) cut.push([cursor, a]);
-      cursor = b;
-    }
-    if (cursor < total) cut.push([cursor, total]);
-    removeRanges(cut);
-    setMoments([]);
-  };
-  return (
-    <div className="ve-recorder">
-      {transcript.length === 0 ? (
-        <p className="ve-panel-hint">Generate subtitles first: highlights are picked from what is said.</p>
-      ) : (
-        <>
-          <div className="ve-field-row">
-            <select className="ve-select" value={count} onChange={(e) => setCount(Number(e.target.value))} aria-label="How many highlights">
-              {[1, 3, 5, 8].map((n) => <option key={n} value={n}>{n} moment{n > 1 ? 's' : ''}</option>)}
-            </select>
-            <button type="button" className="ve-secondary-btn" disabled={busy !== null} onClick={() => void run('highlights', async () => setMoments(await aiService.highlights(transcript, count)))}>
-              <Spin on={busy === 'highlights'} icon={<Star size={14} aria-hidden="true" />} /> Find highlights
-            </button>
-          </div>
-          {moments.length > 0 && (
-            <>
-              <ul className="ve-pick-list">
-                {moments.map((m) => (
-                  <li key={`${m.start}-${m.end}`}>
-                    <button type="button" onClick={() => setPlayhead(m.start)} title={m.reason}>
-                      <strong>{formatTime(m.start, false)}–{formatTime(m.end, false)}</strong> {m.title}
-                      {m.reason && <span>{m.reason}</span>}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <button type="button" className="ve-export" onClick={keepOnly}><Scissors size={16} aria-hidden="true" /> Keep only these moments</button>
-            </>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
 const sizeText = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`);
 
 /** At most this many links per batch (the server allows 60 imports an hour). */
@@ -679,24 +584,26 @@ function ImportFromLink() {
   );
 }
 
-type AiTool = 'link' | 'voice' | 'silence' | 'noise' | 'script' | 'titles' | 'highlights';
+type AiTool = 'link' | 'voice' | 'shorts' | 'reframe' | 'silence' | 'fillers' | 'noise' | 'script' | 'titles';
 
 /** `pro`: uses the AI service, which is part of Pro (the server checks it too). */
 const AI_TOOLS: { id: AiTool; label: string; title: string; Icon: typeof Link2; pro?: boolean }[] = [
   { id: 'link', label: 'Video link', title: 'Import from a link', Icon: Link2 },
   { id: 'voice', label: 'Voice-over', title: 'AI voice-over', Icon: Mic2, pro: true },
+  { id: 'shorts', label: 'Shorts', title: 'Long video to Shorts', Icon: Film, pro: true },
+  { id: 'reframe', label: 'Reframe', title: 'Auto-reframe', Icon: Crop, pro: true },
   { id: 'silence', label: 'Silences', title: 'Remove silences', Icon: Scissors },
+  { id: 'fillers', label: 'Fillers', title: 'Remove filler words', Icon: Eraser },
   { id: 'noise', label: 'Noise', title: 'Remove noise', Icon: Wand2 },
   { id: 'script', label: 'Script', title: 'Script writer', Icon: Type, pro: true },
   { id: 'titles', label: 'Titles', title: 'Title ideas', Icon: Sparkles, pro: true },
-  { id: 'highlights', label: 'Highlights', title: 'Highlights', Icon: Star, pro: true },
 ];
 
 /** Shown instead of a Pro tool on the Free plan. */
 function ProToolNotice({ title }: { title: string }) {
   return (
     <div className="ve-pro-tool">
-      <p><strong>{title}</strong> is part of Pro, with voice-over, translation, the script writer, title ideas and highlights.</p>
+      <p><strong>{title}</strong> is part of Pro, with voice-over, Shorts, auto-reframe, translation, the script writer and title ideas.</p>
       <Link to="/billing" className="ve-export">Upgrade to Pro</Link>
     </div>
   );
@@ -723,7 +630,10 @@ export function AiToolsPanel() {
       {/* Every opened tool stays mounted, so a running job keeps going while another tool is shown. */}
       <KeepAlive active={tool === 'link' && !locked(current)}><ImportFromLink /></KeepAlive>
       <KeepAlive active={tool === 'voice' && !locked(current)}><VoiceOver text={voiceText} setText={setVoiceText} /></KeepAlive>
+      <KeepAlive active={tool === 'shorts' && !locked(current)}><Shorts /></KeepAlive>
+      <KeepAlive active={tool === 'reframe' && !locked(current)}><Reframe /></KeepAlive>
       <KeepAlive active={tool === 'silence' && !locked(current)}><SilenceRemoval /></KeepAlive>
+      <KeepAlive active={tool === 'fillers' && !locked(current)}><Fillers /></KeepAlive>
       <KeepAlive active={tool === 'noise' && !locked(current)}><NoiseRemoval /></KeepAlive>
       <KeepAlive active={tool === 'script' && !locked(current)}>
         <ScriptWriter
@@ -734,7 +644,6 @@ export function AiToolsPanel() {
         />
       </KeepAlive>
       <KeepAlive active={tool === 'titles' && !locked(current)}><TitleIdeas /></KeepAlive>
-      <KeepAlive active={tool === 'highlights' && !locked(current)}><Highlights /></KeepAlive>
     </div>
   );
 }

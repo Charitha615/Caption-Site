@@ -98,6 +98,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/payments/{payment}/approve', [AdminPaymentController::class, 'approve']);
         Route::post('/payments/{payment}/reject', [AdminPaymentController::class, 'reject']);
         Route::get('/signups', [AdminSignupController::class, 'index']);
+        Route::get('/signups/users', [AdminSignupController::class, 'users']);
         Route::get('/marketing-links', [AdminMarketingLinkController::class, 'index']);
         Route::post('/marketing-links', [AdminMarketingLinkController::class, 'store']);
         Route::put('/marketing-links/{link:uuid}', [AdminMarketingLinkController::class, 'update']);
@@ -106,6 +107,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
     Route::middleware('can:manage-users')->prefix('admin')->group(function () {
         Route::get('/users', [AdminUserController::class, 'index']);
+        Route::get('/users/insights', [AdminUserController::class, 'insights']);
         Route::get('/messages', [AdminMessageController::class, 'index']);
         Route::post('/messages', [AdminMessageController::class, 'store'])->middleware('throttle:20,1');
         Route::get('/messages/{message}/whatsapp', [AdminMessageController::class, 'whatsapp']);
