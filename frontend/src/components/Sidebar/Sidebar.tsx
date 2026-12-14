@@ -20,7 +20,6 @@ import {
   TrendingUp,
   Bug,
   LifeBuoy,
-  Guitar,
 } from 'lucide-react';
 import { useBrand } from '../../hooks/useBrand';
 import { formatDate } from '../../utils/formatters';
@@ -86,13 +85,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
         <NavLink to="/projects" end={false} className={linkClass} data-tour="projects">
           <FolderKanban size={18} aria-hidden="true" />
           <span>Projects</span>
-        </NavLink>
-        <NavLink to="/audio-tools/acoustic-cover" className={linkClass}>
-          <Guitar size={18} aria-hidden="true" />
-          <span>Audio Editor</span>
-          {!user?.audio_tools?.released && (
-            <span className="sidebar-link-tag">{user?.audio_tools?.available ? 'Dev' : 'Coming soon'}</span>
-          )}
         </NavLink>
         <NavLink to="/settings" className={linkClass}>
           <Settings size={18} aria-hidden="true" />

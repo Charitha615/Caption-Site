@@ -38,7 +38,7 @@ const AudioToolCard: React.FC = () => {
       theme="audio"
       badge={badge}
       title="Audio Editor"
-      description="Soft acoustic and slowed + reverb versions of any song"
+      description="Acoustic and slowed + reverb songs, clean noise-free voice"
       to={released || available ? AUDIO_EDITOR_PATH : undefined}
       art={<AudioArt />}
     />

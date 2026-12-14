@@ -133,9 +133,36 @@ class AcousticCoverTest extends TestCase
         $service = app(AcousticCoverService::class);
 
         $this->assertStringContainsString('asetrate=37485', $service->filter('slowed_reverb'));
-        $this->assertStringContainsString('asetrate=35280', $service->filter('soft_acoustic', 0.8));
-        $this->assertStringNotContainsString('aecho', $service->filter('soft_acoustic', null, 0));
-        $this->assertStringContainsString('asetrate=30870', $service->filter('soft_acoustic', 0.1));
+        $this->assertStringContainsString('asetrate=35280', $service->filter('soft_acoustic', ['speed' => 0.8]));
+        $this->assertStringNotContainsString('aecho', $service->filter('soft_acoustic', ['reverb' => 0]));
+        $this->assertStringContainsString('asetrate=30870', $service->filter('soft_acoustic', ['speed' => 0.1]));
+        $this->assertStringNotContainsString('afftdn', $service->filter('soft_acoustic'));
+    }
+
+    public function test_clean_voice_removes_noise_and_polishes_the_voice_without_slowing_it(): void
+    {
+        $service = app(AcousticCoverService::class);
+
+        $clean = $service->filter('clean_voice');
+        $this->assertStringContainsString('afftdn=nr=16:', $clean);
+        $this->assertStringContainsString('deesser', $clean);
+        $this->assertStringNotContainsString('asetrate', $clean);
+        $this->assertStringNotContainsString('aecho', $clean);
+
+        $acousticPolished = $service->filter('soft_acoustic', ['noise' => 100, 'polish' => true]);
+        $this->assertStringContainsString('afftdn=nr=24:', $acousticPolished);
+        $this->assertStringContainsString('deesser', $acousticPolished);
+    }
+
+    public function test_clean_voice_downloads_with_its_own_name(): void
+    {
+        [, $headers] = $this->userWithToken(['role' => 'admin']);
+
+        $response = $this->cover($headers, ['preset' => 'clean_voice', 'noise' => '80', 'polish' => '1']);
+
+        $response->assertOk();
+        $this->assertStringContainsString('My Song (clean-voice).mp3', (string) $response->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('afftdn=nr=20:', $this->ffmpegCalls[0][array_search('-af', $this->ffmpegCalls[0], true) + 1]);
     }
 
     public function test_a_youtube_link_is_downloaded_as_audio_and_converted(): void

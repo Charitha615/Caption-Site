@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Crown, Download, Guitar, Link2, Music2, Sparkles, Upload, Wrench } from 'lucide-react';
+import { Crown, Download, Guitar, Link2, Mic, Music2, Sparkles, Upload, Wrench } from 'lucide-react';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { useAuthStore } from '../../stores/authStore';
 import { Button } from '../../components/Button/Button';
@@ -31,10 +31,11 @@ const AcousticCoverLocked: React.FC<{ released: boolean }> = ({ released }) => (
       <Badge variant={released ? 'amber' : 'purple'} size="md">{released ? 'Pro feature' : 'Coming soon'}</Badge>
       <h2 className="page-heading">Audio Editor</h2>
       <p className="page-subheading">
-        Turn any song into a soft acoustic or slowed + reverb version in one click: upload an audio or video file and download the new MP3.
+        Turn any song into a soft acoustic or slowed + reverb version, or clean up a voice recording, in one click.
       </p>
       <ul className="acoustic-locked-list">
-        <li><Sparkles size={16} aria-hidden="true" /> Soft acoustic and Slowed + reverb presets</li>
+        <li><Sparkles size={16} aria-hidden="true" /> Soft acoustic, Slowed + reverb and Clean voice presets</li>
+        <li><Mic size={16} aria-hidden="true" /> Remove background noise and polish voices</li>
         <li><Music2 size={16} aria-hidden="true" /> Drop a song file or paste a YouTube or TikTok link</li>
         <li><Crown size={16} aria-hidden="true" /> For Pro and Unlimited plans</li>
       </ul>
@@ -55,6 +56,8 @@ const AcousticCoverTool: React.FC<{ inDevelopment: boolean }> = ({ inDevelopment
   const [preset, setPreset] = useState<AcousticPreset>('soft_acoustic');
   const [speed, setSpeed] = useState(ACOUSTIC_PRESETS.soft_acoustic.speed);
   const [reverb, setReverb] = useState(ACOUSTIC_PRESETS.soft_acoustic.reverb);
+  const [noise, setNoise] = useState(ACOUSTIC_PRESETS.soft_acoustic.noise);
+  const [polish, setPolish] = useState(ACOUSTIC_PRESETS.soft_acoustic.polish);
   const [rights, setRights] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploaded, setUploaded] = useState(0);
@@ -71,6 +74,8 @@ const AcousticCoverTool: React.FC<{ inDevelopment: boolean }> = ({ inDevelopment
     setPreset(key);
     setSpeed(ACOUSTIC_PRESETS[key].speed);
     setReverb(ACOUSTIC_PRESETS[key].reverb);
+    setNoise(ACOUSTIC_PRESETS[key].noise);
+    setPolish(ACOUSTIC_PRESETS[key].polish);
   };
 
   const chooseFile = (chosen: File | undefined) => {
@@ -91,7 +96,7 @@ const AcousticCoverTool: React.FC<{ inDevelopment: boolean }> = ({ inDevelopment
     setUploaded(0);
     abort.current = new AbortController();
     try {
-      const mp3 = await audioToolService.acousticCover(source, { preset, speed, reverb }, setUploaded, abort.current.signal);
+      const mp3 = await audioToolService.acousticCover(source, { preset, speed, reverb, noise, polish }, setUploaded, abort.current.signal);
       setResult({ file: mp3, url: URL.createObjectURL(mp3) });
     } catch (err) {
       setError(await aiErrorMessage(err));
@@ -104,7 +109,7 @@ const AcousticCoverTool: React.FC<{ inDevelopment: boolean }> = ({ inDevelopment
     <div className="acoustic-page">
       <div>
         <h2 className="page-heading">Audio Editor</h2>
-        <p className="page-subheading">Drop a song (audio or video) or paste a YouTube, TikTok or direct link, and get a soft acoustic or slowed + reverb version as an MP3.</p>
+        <p className="page-subheading">Drop a song or voice recording (audio or video), or paste a YouTube, TikTok or direct link. Get a soft acoustic, slowed + reverb or clean voice version as an MP3.</p>
       </div>
       {inDevelopment && (
         <div className="acoustic-dev-banner" role="note">
@@ -178,7 +183,17 @@ const AcousticCoverTool: React.FC<{ inDevelopment: boolean }> = ({ inDevelopment
           <span>Reverb <b>{reverb}</b></span>
           <input type="range" min={0} max={100} step={1} value={reverb} onChange={(e) => setReverb(Number(e.target.value))} disabled={busy} />
         </label>
+        <label>
+          <span>Remove background noise <b>{noise === 0 ? 'Off' : noise}</b></span>
+          <input type="range" min={0} max={100} step={1} value={noise} onChange={(e) => setNoise(Number(e.target.value))} disabled={busy} />
+        </label>
       </div>
+
+      <label className="acoustic-toggle">
+        <input type="checkbox" checked={polish} onChange={(e) => setPolish(e.target.checked)} disabled={busy} />
+        <span><b>Polish voice</b> · clearer and warmer, softer harsh “s” sounds, even volume</span>
+      </label>
+      {noise > 70 && <p className="acoustic-hint">Very strong noise removal can make voices sound thin or watery. 40–70 works for most recordings.</p>}
 
       <label className="acoustic-rights">
         <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} disabled={busy} />

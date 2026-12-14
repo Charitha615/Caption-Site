@@ -12,7 +12,7 @@ use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
- * Audio tools: a soft acoustic / slowed + reverb version of a song (an uploaded file, or a YouTube,
+ * Audio tools: a soft acoustic / slowed + reverb / clean voice version of a song or recording (an uploaded file, or a YouTube,
  * TikTok or direct link), sent back as an MP3. Nothing is stored.
  */
 class AudioToolController extends Controller
@@ -28,6 +28,8 @@ class AudioToolController extends Controller
             'preset' => ['required', Rule::in(array_keys(AcousticCoverService::PRESETS))],
             'speed' => ['nullable', 'numeric', 'between:0.7,1'],
             'reverb' => ['nullable', 'integer', 'between:0,100'],
+            'noise' => ['nullable', 'integer', 'between:0,100'],
+            'polish' => ['nullable', 'boolean'],
             'confirm_rights' => ['accepted'],
         ], [
             'file.mimetypes' => 'Choose an audio file (MP3, WAV, M4A…) or a video file (MP4, MOV, WebM).',
@@ -52,12 +54,12 @@ class AudioToolController extends Controller
         }
 
         try {
-            $path = $covers->render(
-                $input,
-                $validated['preset'],
-                isset($validated['speed']) ? (float) $validated['speed'] : null,
-                isset($validated['reverb']) ? (int) $validated['reverb'] : null,
-            );
+            $path = $covers->render($input, $validated['preset'], [
+                'speed' => isset($validated['speed']) ? (float) $validated['speed'] : null,
+                'reverb' => isset($validated['reverb']) ? (int) $validated['reverb'] : null,
+                'noise' => isset($validated['noise']) ? (int) $validated['noise'] : null,
+                'polish' => isset($validated['polish']) ? (bool) $validated['polish'] : null,
+            ]);
         } finally {
             if (! $file) {
                 @unlink($input);
@@ -69,7 +71,7 @@ class AudioToolController extends Controller
         AppLog::info('audio.acoustic_cover', ['user' => $user->id, 'preset' => $validated['preset'], 'source' => $source, 'bytes' => $bytes]);
 
         $name = $name ?: 'song';
-        $suffix = $validated['preset'] === 'slowed_reverb' ? 'slowed-reverb' : 'acoustic';
+        $suffix = AcousticCoverService::PRESETS[$validated['preset']]['suffix'];
 
         return response()
             ->download($path, "{$name} ({$suffix}).mp3", ['Content-Type' => 'audio/mpeg', 'Cache-Control' => 'no-store'])
