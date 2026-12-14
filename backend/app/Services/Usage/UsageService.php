@@ -109,7 +109,7 @@ class UsageService
     /**
      * @return array{
      *     plan: array{key: string, label: string, expires_at: ?string},
-     *     features: array{max_export_height: int, watermark: bool, premium_styles: bool, editor_ai: bool, priority_support: bool},
+     *     features: array{max_export_height: int, watermark: bool, premium_styles: bool, editor_ai: bool, priority_support: bool, acoustic_cover: bool},
      *     period: array{start: string, end: string, resets_at: string},
      *     caption_minutes: array{used: float, limit: ?int},
      *     ai_requests_today: array{used: int, limit: ?int},

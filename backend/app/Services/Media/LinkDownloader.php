@@ -60,6 +60,36 @@ class LinkDownloader
         return $host === 'tiktok.com' || str_ends_with($host, '.tiktok.com');
     }
 
+    public static function isYouTube(string $url): bool
+    {
+        $host = strtolower((string) parse_url(trim($url), PHP_URL_HOST));
+
+        return in_array($host, ['youtube.com', 'youtu.be', 'music.youtube.com'], true)
+            || str_ends_with($host, '.youtube.com');
+    }
+
+    /**
+     * The sound of a link, for the audio tools: YouTube links give their audio stream (yt-dlp);
+     * TikTok and direct links are downloaded as usual (FFmpeg takes the audio from a video).
+     *
+     * @return array{path: string, name: string, mime: string, bytes: int}
+     *
+     * @throws UserFacingException
+     */
+    public function downloadAudio(string $url, int $maxBytes): array
+    {
+        $url = trim($url);
+        if (! self::isYouTube($url)) {
+            return $this->download($url, $maxBytes);
+        }
+        $file = $this->withYtDlp($url, $maxBytes, 'ba[ext=m4a]/ba/b', 'youtube-%(title).80s-%(id)s.%(ext)s');
+        if ($file === null) {
+            throw new UserFacingException('We couldn’t get the audio from this YouTube link. Check that the video is public, or upload the file instead.');
+        }
+
+        return $file;
+    }
+
     /**
      * Downloads the media behind the link to a temporary file. The caller deletes it.
      *
@@ -93,6 +123,25 @@ class LinkDownloader
      */
     private function tiktokWithYtDlp(string $url, int $maxBytes): ?array
     {
+        // H.264 first: browsers often can't decode TikTok's H.265 (bytevc1) streams, so the
+        // preview stays black while the sound plays. Skip the watermarked "download" copy.
+        $format = 'b[vcodec^=h264][acodec!=none][format_note!*=?watermark][format_id!*=?download]'
+            .'/b[vcodec^=avc][acodec!=none][format_id!*=?download]'
+            .'/b[vcodec!=none][acodec!=none][format_note!*=?watermark][format_id!*=?download]/b';
+
+        return $this->withYtDlp($url, $maxBytes, $format, 'tiktok-%(uploader)s-%(id)s.%(ext)s');
+    }
+
+    /**
+     * Downloads a link with yt-dlp in the given format. Returns null when yt-dlp is not installed
+     * or could not get the media.
+     *
+     * @return array{path: string, name: string, mime: string, bytes: int}|null
+     *
+     * @throws UserFacingException when the media is over the size limit
+     */
+    private function withYtDlp(string $url, int $maxBytes, string $format, string $nameTemplate): ?array
+    {
         $binary = (string) config('captions.ytdlp_binary');
         if ($binary === '' || strtolower((string) parse_url($url, PHP_URL_SCHEME)) !== 'https') {
             return null;
@@ -104,12 +153,8 @@ class LinkDownloader
             $result = $this->runner->run([
                 $binary, '--ignore-config', '--no-playlist', '--no-warnings', '--no-progress', '--restrict-filenames',
                 '--max-filesize', (string) $maxBytes,
-                // H.264 first: browsers often can't decode TikTok's H.265 (bytevc1) streams, so the
-                // preview stays black while the sound plays. Skip the watermarked "download" copy.
-                '-f', 'b[vcodec^=h264][acodec!=none][format_note!*=?watermark][format_id!*=?download]'
-                    .'/b[vcodec^=avc][acodec!=none][format_id!*=?download]'
-                    .'/b[vcodec!=none][acodec!=none][format_note!*=?watermark][format_id!*=?download]/b',
-                '-o', $dir.'/tiktok-%(uploader)s-%(id)s.%(ext)s',
+                '-f', $format,
+                '-o', $dir.'/'.$nameTemplate,
                 '--print', 'after_move:filepath',
                 '--', $url,
             ], timeout: 300);

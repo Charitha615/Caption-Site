@@ -15,6 +15,8 @@ export interface User {
   /** Wants update emails from the team (on by default). */
   email_updates?: boolean;
   ai_key?: Pick<AiKeyStatus, 'configured' | 'hint' | 'status' | 'checked_at'>;
+  /** Acoustic covers: `released` false = in development (admins only); `available` = this user can use it now. */
+  audio_tools?: { released: boolean; available: boolean };
   created_at: string;
   updated_at: string;
 }
@@ -95,6 +97,8 @@ export interface PlanFeatures {
   /** AI runs on the platform's key: no own Google key needed. */
   server_ai_key?: boolean;
   priority_support: boolean;
+  /** Audio tools: soft acoustic / slowed + reverb versions of a song (Pro, Unlimited). */
+  acoustic_cover?: boolean;
 }
 
 export type BillingPeriod = 'monthly' | 'yearly';

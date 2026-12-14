@@ -22,6 +22,10 @@ class UserResource extends JsonResource
             'plan' => $this->planKey(),
             'plan_expires_at' => $this->planKey() !== config('plans.default') ? $this->plan_expires_at?->toISOString() : null,
             'ai_key' => $this->aiKeyStatus(),
+            'audio_tools' => [
+                'released' => (bool) config('plans.released.acoustic_cover'),
+                'available' => $this->canUseAcousticCover(),
+            ],
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ];

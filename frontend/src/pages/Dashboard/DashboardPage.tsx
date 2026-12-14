@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CheckCircle2, Clapperboard, KeyRound, FolderOpen, Loader, Mic, MousePointer2, Music2, Play, Plus, Scissors, Type, UploadCloud, Wand2, Download } from 'lucide-react';
+import { CheckCircle2, Clapperboard, Guitar, KeyRound, FolderOpen, Loader, Mic, MousePointer2, Music2, Play, Plus, Scissors, Type, UploadCloud, Wand2, Download } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useUsageStore } from '../../stores/usageStore';
@@ -24,6 +24,29 @@ import { VIDEO_EDITOR_PATH } from '../../features/videoEditor/paths';
 import type { Project } from '../../types/project';
 import './DashboardPage.css';
 
+/**
+ * Audio editor (acoustic covers): "Coming soon" while in development, except for admins ("Dev");
+ * once released, Pro/Unlimited open it ("New") and Free sees the upgrade page ("Pro").
+ */
+const AudioToolCard: React.FC = () => {
+  const tools = useAuthStore((s) => s.user?.audio_tools);
+  const released = Boolean(tools?.released);
+  const available = Boolean(tools?.available);
+  const badge = !released ? (available ? 'Dev' : 'Coming soon') : available ? 'New' : 'Pro';
+  return (
+    <ToolCard
+      theme="audio"
+      badge={badge}
+      title="Audio Editor"
+      description="Soft acoustic and slowed + reverb versions of any song"
+      to={released || available ? AUDIO_EDITOR_PATH : undefined}
+      art={<AudioArt />}
+    />
+  );
+};
+
+const AUDIO_EDITOR_PATH = '/audio-tools/acoustic-cover';
+
 const StatTile: React.FC<{ icon: React.ReactNode; label: string; value: React.ReactNode }> = ({ icon, label, value }) => (
   <div className="dash-stat">
     <span className="dash-stat-icon" aria-hidden="true">{icon}</span>
@@ -41,7 +64,7 @@ interface ToolCardProps {
   to?: string;
   /** Small pill above the title, e.g. "New" or "Soon". */
   badge?: string;
-  theme: 'captions' | 'editor';
+  theme: 'captions' | 'editor' | 'audio';
   art: React.ReactNode;
 }
 
@@ -72,6 +95,19 @@ const CaptionsArt = () => (
     <span className="art-chip art-cc">CC</span>
     <span className="art-chip art-mic"><Mic size={16} /></span>
     <span className="art-lines"><i /><i /></span>
+    <Sparkle className="art-spark s1" />
+    <Sparkle className="art-spark s2" />
+  </>
+);
+
+/** Audio editor artwork: a song card with a waveform, a guitar chip and a "slowed" speed pill. */
+const AudioArt = () => (
+  <>
+    <span className="art-frame art-audio">
+      <span className="art-audio-wave">{[8, 16, 11, 22, 14, 26, 12, 20, 9, 18, 13, 24, 10, 15, 7].map((h, i) => <i key={i} style={{ height: h }} />)}</span>
+    </span>
+    <span className="art-chip art-guitar"><Guitar size={16} /></span>
+    <span className="art-chip art-speed">0.85×</span>
     <Sparkle className="art-spark s1" />
     <Sparkle className="art-spark s2" />
   </>
@@ -211,6 +247,7 @@ export const DashboardPage: React.FC = () => {
             to={VIDEO_EDITOR_PATH}
             art={<EditorArt />}
           />
+          <AudioToolCard />
         </div>
       </section>
 

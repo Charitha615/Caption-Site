@@ -257,7 +257,7 @@ class User extends Authenticatable
     /**
      * What the current plan includes (see config/plans.php `features`).
      *
-     * @return array{max_export_height: int, watermark: bool, premium_styles: bool, editor_ai: bool, priority_support: bool}
+     * @return array{max_export_height: int, watermark: bool, premium_styles: bool, editor_ai: bool, priority_support: bool, acoustic_cover: bool}
      */
     public function planFeatures(): array
     {
@@ -333,6 +333,12 @@ class User extends Authenticatable
     public function issueReports(): HasMany
     {
         return $this->hasMany(IssueReport::class);
+    }
+
+    /** Acoustic covers: admins while in development; once released, plans that include it (Pro, Unlimited). */
+    public function canUseAcousticCover(): bool
+    {
+        return $this->isAdmin() || (config('plans.released.acoustic_cover') && $this->hasFeature('acoustic_cover'));
     }
 
     public function isAdmin(): bool

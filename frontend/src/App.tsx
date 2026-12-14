@@ -53,6 +53,7 @@ const AdminNotificationsPage = named(() => import('./pages/Admin/AdminNotificati
 const AdminIssuesPage = named(() => import('./pages/Admin/AdminIssuesPage'), 'AdminIssuesPage');
 const SupportPage = named(() => import('./pages/Support/SupportPage'), 'SupportPage');
 const NotificationsPage = named(() => import('./pages/Notifications/NotificationsPage'), 'NotificationsPage');
+const AcousticCoverPage = named(() => import('./pages/AudioTools/AcousticCoverPage'), 'AcousticCoverPage');
 const BillingPage = named(() => import('./pages/Billing/BillingPage'), 'BillingPage');
 const NotFoundPage = named(() => import('./pages/NotFound/NotFoundPage'), 'NotFoundPage');
 const VideoEditorPage = named(() => import('./pages/VideoEditor/VideoEditorPage'), 'VideoEditorPage');
@@ -122,6 +123,7 @@ const RoutedApp: React.FC = () => {
               <Route path="/support" element={<SupportPage />} />
               <Route path="/admin/issues" element={<AdminIssuesPage />} />
               <Route path="/billing" element={<BillingPage />} />
+              <Route path="/audio-tools/acoustic-cover" element={<AcousticCoverPage />} />
             </Route>
             {/* Full-screen multi-track video editor */}
             <Route

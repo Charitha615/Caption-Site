@@ -162,3 +162,11 @@ a.dash-tool:hover .art-frame { transform: rotate(-2deg) translateY(-3px); }
   .dash-hero-copy > button { width: 100%; }
   .dash-steps { grid-template-columns: 1fr; }
 }
+
+/* Audio editor card */
+.dash-tool.is-audio { background: linear-gradient(120deg, #ffd9a8 0%, #ffc2a1 50%, #f5a8c8 100%); }
+.art-frame.art-audio { display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.45); }
+.art-audio-wave { position: static; display: flex; align-items: center; gap: 4px; }
+.art-audio-wave i { display: block; width: 4px; border-radius: 4px; background: linear-gradient(180deg, #f97316, #db2777); }
+.art-guitar { top: 74px; left: 8px; width: 38px; height: 38px; border-radius: 999px; background: linear-gradient(135deg, #f97316, #fb923c); color: #fff; }
+.art-speed { top: 14px; right: 14px; width: 50px; height: 30px; background: linear-gradient(135deg, #db2777, #f472b6); color: #fff; font-size: 0.75rem; font-weight: 800; transform: rotate(6deg); }
