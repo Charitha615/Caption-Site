@@ -10,6 +10,7 @@ import { EmptyState } from '../../components/EmptyState/EmptyState';
 import { RetryState } from '../../components/RetryState/RetryState';
 import { Skeleton } from '../../components/Skeleton/Skeleton';
 import { ProjectCard } from '../../features/projects/ProjectCard';
+import { NewProjectDialog } from '../../features/projects/NewProjectDialog';
 import { VideoProjectCard } from '../../features/projects/VideoProjectCard';
 import { VIDEO_EDITOR_PATH } from '../../features/videoEditor/paths';
 import { videoProjectService, type OnlineProject } from '../../features/videoEditor/projects/videoProjectService';
@@ -102,6 +103,7 @@ export const ProjectsPage: React.FC = () => {
   const [draft, setDraft] = useState(search);
   const [reloadKey, setReloadKey] = useState(0);
   const [projectToDelete, setProjectToDelete] = useState<Project | null>(null);
+  const [showNewProject, setShowNewProject] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   // Keep the box in sync when the search comes from the navbar.
@@ -191,7 +193,7 @@ export const ProjectsPage: React.FC = () => {
             Open video editor
           </Button>
         ) : (
-          <Button variant="primary" startIcon={<PlusCircle size={18} aria-hidden="true" />} onClick={() => navigate('/projects/create')}>
+          <Button variant="primary" startIcon={<PlusCircle size={18} aria-hidden="true" />} onClick={() => setShowNewProject(true)}>
             New project
           </Button>
         )}
@@ -266,7 +268,7 @@ export const ProjectsPage: React.FC = () => {
             search || status !== 'all' ? (
               <Button variant="secondary" onClick={() => { setDraft(''); setParams(new URLSearchParams()); }}>Clear filters</Button>
             ) : (
-              <Button variant="primary" startIcon={<PlusCircle size={16} aria-hidden="true" />} onClick={() => navigate('/projects/create')}>New project</Button>
+              <Button variant="primary" startIcon={<PlusCircle size={16} aria-hidden="true" />} onClick={() => setShowNewProject(true)}>New project</Button>
             )
           }
         />
@@ -306,6 +308,8 @@ export const ProjectsPage: React.FC = () => {
         onConfirm={confirmDeleteVideo}
         onCancel={() => setVideoToDelete(null)}
       />
+
+      <NewProjectDialog isOpen={showNewProject} onClose={() => setShowNewProject(false)} />
     </div>
   );
 };

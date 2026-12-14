@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -27,6 +27,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { useUsageStore, meterPercent } from '../../stores/usageStore';
 import { useThemeStore } from '../../stores/themeStore';
 import { Button } from '../Button/Button';
+import { NewProjectDialog } from '../../features/projects/NewProjectDialog';
 import './Sidebar.css';
 import { BrandLogo } from '../BrandLogo/BrandLogo';
 import { CURRENT_RELEASE, CURRENT_VERSION, releasePath } from '../../pages/Marketing/releases';
@@ -44,6 +45,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
   const usage = useUsageStore((s) => s.usage);
   const { theme, toggleTheme } = useThemeStore();
   const navigate = useNavigate();
+  const [showNewProject, setShowNewProject] = useState(false);
 
   const minutes = usage?.caption_minutes;
   const isPro = Boolean(usage && usage.plan.key !== 'free');
@@ -69,7 +71,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
       </div>
 
       <div className="sidebar-cta" data-tour="new-project">
-        <Button variant="primary" fullWidth size="md" startIcon={<PlusCircle size={18} aria-hidden="true" />} onClick={() => navigate('/projects/create')}>
+        <Button variant="primary" fullWidth size="md" startIcon={<PlusCircle size={18} aria-hidden="true" />} onClick={() => { onClose?.(); setShowNewProject(true); }}>
           New project
         </Button>
       </div>
@@ -210,6 +212,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
           v{CURRENT_VERSION} · What&rsquo;s new
         </NavLink>
       </div>
+
+      <NewProjectDialog isOpen={showNewProject} onClose={() => setShowNewProject(false)} />
     </aside>
   );
 };

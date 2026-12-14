@@ -15,6 +15,7 @@ import { SplineScene } from '../../components/SplineScene/SplineScene';
 import { Spotlight } from '../../components/Spotlight/Spotlight';
 import { ProjectCard } from '../../features/projects/ProjectCard';
 import { VideoProjectCard } from '../../features/projects/VideoProjectCard';
+import { NewProjectDialog } from '../../features/projects/NewProjectDialog';
 import type { OnlineProject } from '../../features/videoEditor/projects/videoProjectService';
 import { AiKeyNotice } from '../../features/account/AiKeyNotice';
 import { TrialNotice } from '../../features/billing/TrialNotice';
@@ -112,6 +113,7 @@ export const DashboardPage: React.FC = () => {
   const [projectToDelete, setProjectToDelete] = useState<Project | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [videoToDelete, setVideoToDelete] = useState<OnlineProject | null>(null);
+  const [showNewProject, setShowNewProject] = useState(false);
 
   const load = async () => {
     setError(null);
@@ -177,7 +179,7 @@ export const DashboardPage: React.FC = () => {
           <p className="dash-hero-text">
             Upload a video and get accurately timed Sinhala or English captions, then style and export them in the studio.
           </p>
-          <Button variant="accent" startIcon={<Plus size={18} aria-hidden="true" />} onClick={() => navigate('/projects/create')}>
+          <Button variant="accent" startIcon={<Plus size={18} aria-hidden="true" />} onClick={() => setShowNewProject(true)}>
             New project
           </Button>
         </div>
@@ -298,6 +300,8 @@ export const DashboardPage: React.FC = () => {
         onConfirm={confirmDelete}
         onCancel={() => setProjectToDelete(null)}
       />
+
+      <NewProjectDialog isOpen={showNewProject} onClose={() => setShowNewProject(false)} />
     </div>
   );
 };
