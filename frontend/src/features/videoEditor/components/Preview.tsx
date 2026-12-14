@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Crop, Maximize2 } from 'lucide-react';
+import { Crop, Droplets, Maximize2, X } from 'lucide-react';
 import { PhoneViewOverlay } from './PhoneView';
 import { previewAudioContext, voiceChain } from '../audio';
 import { setRate } from '../exporter';
 import {
-  ASPECTS, clipEnd, clipPictureRatio, coverAnchor, fadeLevel, joinLength, mismatchesFrame, ratioLabel, sourceTime, type Clip, type MediaItem,
+  ASPECTS, DEFAULT_BLUR_BACKDROP, clipEnd, clipPictureRatio, coverAnchor, fadeLevel, joinLength, mismatchesFrame, needsBackdrop, ratioLabel, sourceTime, type Clip, type MediaItem,
 } from '../model';
+import { BACKDROP_LABELS } from '../backdrop';
 import { drawFrame, hitTest, type StageBox } from '../render';
 import {
   canDrag, canRotate, moveOnStage, resizeOnStage, rotateOnStage, snapDegrees, startStageDrag, startStageResize, startStageRotate,
@@ -101,8 +102,9 @@ function AudioSource({ clip, media, muted }: { clip: Clip; media: MediaItem; mut
 
 /**
  * Shown over the preview when the selected video or picture has another shape than the frame
- * (say a 16:9 video in a 9:16 project): one click crops it to fill the frame, then pick which
- * part stays, or show the whole picture again.
+ * (say a 9:16 phone video in a 16:9 project): fill the bars with a blurred copy of it (more
+ * backgrounds in the clip's Background section), or crop it to fill the frame and pick which part
+ * stays, or show the whole picture again.
  */
 function FrameFitBar({ frameRatio, aspectLabel }: { frameRatio: number; aspectLabel: string }) {
   const clip = useVideoEditorStore((s) => (s.selectedIds.length <= 1 ? s.clips.find((c) => c.id === s.selectedId) : undefined));
@@ -121,15 +123,38 @@ function FrameFitBar({ frameRatio, aspectLabel }: { frameRatio: number; aspectLa
   const others = clips.filter((c) => c.id !== clip.id && c.transform.fit === 'contain' && mismatchesFrame(c, c.mediaId ? byId.get(c.mediaId) : undefined, frameRatio));
 
   if (clip.transform.fit === 'contain') {
+    if (clip.backdrop) {
+      return (
+        <div className="ve-fit-bar" role="group" aria-label="Frame fit">
+          <span>Background: {BACKDROP_LABELS[clip.backdrop.kind]} · change it under Background</span>
+          <button type="button" onClick={() => updateClip(clip.id, { backdrop: null })} title="Back to black bars">
+            <X size={14} aria-hidden="true" /> Remove
+          </button>
+          <button type="button" onClick={() => updateClip(clip.id, fill)} title={`Crop the ${noun} so it fills the ${aspectLabel} frame instead`}>
+            <Crop size={14} aria-hidden="true" /> Crop to {aspectLabel}
+          </button>
+        </div>
+      );
+    }
+    const blur = { backdrop: { ...DEFAULT_BLUR_BACKDROP } };
+    const bare = others.filter((c) => needsBackdrop(c, c.mediaId ? byId.get(c.mediaId) : undefined, frameRatio));
     return (
       <div className="ve-fit-bar" role="group" aria-label="Frame fit">
         <span>This {noun} is {ratioLabel(ratio)}, the frame is {aspectLabel}</span>
-        <button type="button" className="is-primary" onClick={() => updateClip(clip.id, fill)} title={`Crop the ${noun} so it fills the ${aspectLabel} frame with no black bars`}>
+        <button type="button" className="is-primary" onClick={() => updateClip(clip.id, blur)} title={`Keep the whole ${noun} and fill the bars with a blurred copy of it`}>
+          <Droplets size={14} aria-hidden="true" /> Blur background
+        </button>
+        {bare.length > 0 && (
+          <button type="button" onClick={() => updateClips([clip.id, ...bare.map((c) => c.id)], blur)} title={`Also fill the bars of the other ${bare.length} clips that don't fit the frame`}>
+            Blur all {bare.length + 1}
+          </button>
+        )}
+        <button type="button" onClick={() => updateClip(clip.id, fill)} title={`Crop the ${noun} so it fills the ${aspectLabel} frame with no bars`}>
           <Crop size={14} aria-hidden="true" /> Crop to {aspectLabel}
         </button>
         {others.length > 0 && (
           <button type="button" onClick={() => updateClips([clip.id, ...others.map((c) => c.id)], fill)} title={`Also crop the other ${others.length} clips that don't fit the frame`}>
-            All {others.length + 1}
+            Crop all {others.length + 1}
           </button>
         )}
       </div>

@@ -170,11 +170,12 @@ export async function exportVideo(job: ExportJob): Promise<Blob> {
       voices.push({ clip, el, gain, lead: clip.kind === 'video' ? joinLength(clips, clip) : 0, muted: (trackMuted.get(clip.trackId) ?? false) || !!clip.muted });
       if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
     }
-    // Images: make sure every one is decoded before recording starts.
+    // Images (and pictures used as backgrounds): make sure every one is decoded before recording starts.
     await Promise.all(
       clips
-        .filter((c) => c.kind === 'image' && c.mediaId && byId.has(c.mediaId))
-        .map((c) => imageFor(c.mediaId!, byId.get(c.mediaId!)!.url).decode().catch(() => undefined)),
+        .flatMap((c) => [c.kind === 'image' ? c.mediaId : undefined, c.backdrop?.kind === 'image' ? c.backdrop.mediaId : undefined])
+        .filter((id): id is string => !!id && byId.has(id))
+        .map((id) => imageFor(id, byId.get(id)!.url).decode().catch(() => undefined)),
     );
 
     const videoEls = new Map(voices.filter((v) => v.el instanceof HTMLVideoElement).map((v) => [v.clip.id, v.el as HTMLVideoElement]));

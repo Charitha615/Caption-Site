@@ -243,6 +243,23 @@ export interface Fill {
   to: string | null;
 }
 
+/**
+ * What fills the frame around a picture that doesn't cover it (a 9:16 phone video in a 16:9
+ * project, say) instead of black bars: a blurred, darkened copy of the picture itself, a colour
+ * or gradient, or another picture from the library.
+ */
+export type Backdrop =
+  | { kind: 'blur'; /** 0 … 1 */ blur: number; /** Darkening, 0 … 0.8. */ dim: number }
+  | { kind: 'color'; fill: Fill }
+  | { kind: 'image'; mediaId: string; /** 0 = sharp … 1 */ blur: number; dim: number };
+
+export const DEFAULT_BLUR_BACKDROP: Backdrop = { kind: 'blur', blur: 0.6, dim: 0.25 };
+
+/** A full-size picture showing bars (fitted, with another shape than the frame) and no background behind it yet. */
+export function needsBackdrop(clip: Clip, media: MediaItem | undefined, frameRatio: number): boolean {
+  return !clip.backdrop && clip.transform.fit === 'contain' && mismatchesFrame(clip, media, frameRatio);
+}
+
 /** Shapes drawn on the video (arrows, highlight rings, stickers…). The last group is part of Pro. */
 export type ShapeType =
   | 'rect' | 'rounded' | 'circle' | 'triangle' | 'line' | 'arrow'
@@ -402,6 +419,8 @@ export interface Clip {
   words?: ClipWord[];
   /** Shake correction for a video clip, when it has been stabilized. */
   stabilize?: Stabilization;
+  /** Fills the bars around a video or picture that doesn't cover the frame (see `Backdrop`). */
+  backdrop?: Backdrop;
 }
 
 /**

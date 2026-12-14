@@ -24,6 +24,11 @@ class AcousticCoverTest extends TestCase
 
     private bool $ytDlpFails = false;
 
+    private string $probedDuration = '200.5';
+
+    /** @var list<array<string, mixed>> */
+    private array $videoStreams = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -55,6 +60,17 @@ class AcousticCoverTest extends TestCase
             file_put_contents($path, "\x00\x00\x00\x20ftypM4A \x00\x00\x00\x00M4A mp42isom".str_repeat("\x00", 64));
 
             return ['exitCode' => 0, 'stdout' => $path, 'stderr' => '', 'stopped' => false];
+        }
+        if ($command[0] === config('captions.ffprobe_binary')) {
+            $stdout = in_array('-select_streams', $command, true)
+                ? json_encode(['streams' => $this->videoStreams])
+                : $this->probedDuration."\n";
+
+            return ['exitCode' => 0, 'stdout' => $stdout, 'stderr' => '', 'stopped' => false];
+        }
+        if (end($command) === '-') {
+            // Waveform read: 2 kHz unsigned 8-bit samples on stdout. Quiet first half, loud second half.
+            return ['exitCode' => 0, 'stdout' => str_repeat(chr(128), 6000).str_repeat(chr(0).chr(255), 3000), 'stderr' => '', 'stopped' => false];
         }
         $this->ffmpegCalls[] = $command;
         if ($this->ffmpegFails) {
@@ -179,8 +195,17 @@ class AcousticCoverTest extends TestCase
         $this->assertStringContainsString('My_Song (acoustic).mp3', (string) $response->headers->get('Content-Disposition'));
         $this->assertSame('ba[ext=m4a]/ba/b', $this->ytDlpCalls[0][array_search('-f', $this->ytDlpCalls[0], true) + 1]);
         $this->assertSame(['--', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'], array_slice($this->ytDlpCalls[0], -2));
-        $this->assertFileDoesNotExist($this->ffmpegCalls[0][array_search('-i', $this->ffmpegCalls[0], true) + 1]);
         $this->assertDatabaseHas('usage_records', ['action' => 'acoustic_cover']);
+
+        // The same link again (e.g. full version after a preview) reuses the download.
+        $this->withHeaders($headers)->postJson('/api/audio-tools/acoustic-cover', [
+            'url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'preset' => 'lofi', 'confirm_rights' => true,
+        ])->assertOk();
+        $this->assertCount(1, $this->ytDlpCalls);
+        $input = $this->ffmpegCalls[1][array_search('-i', $this->ffmpegCalls[1], true) + 1];
+        $this->assertSame($this->ffmpegCalls[0][array_search('-i', $this->ffmpegCalls[0], true) + 1], $input);
+        $this->assertStringContainsString('audio-link-', $input);
+        @unlink($input);
     }
 
     public function test_a_youtube_link_that_cannot_be_read_gets_a_friendly_error(): void
@@ -200,5 +225,148 @@ class AcousticCoverTest extends TestCase
 
         $this->withHeaders($headers)->postJson('/api/audio-tools/acoustic-cover', ['preset' => 'soft_acoustic', 'confirm_rights' => true])
             ->assertUnprocessable()->assertJsonValidationErrors(['file', 'url']);
+    }
+
+    public function test_a_preview_returns_an_edited_and_an_original_clip_without_counting_a_song(): void
+    {
+        [, $headers] = $this->userWithToken(['role' => 'admin']);
+
+        $response = $this->cover($headers, ['preview' => '1']);
+
+        $response->assertOk()
+            ->assertJsonPath('data.start', 66.17)
+            ->assertJsonPath('data.length', 30)
+            ->assertJsonPath('data.peaks', null)
+            ->assertJsonPath('data.duration', 200.5);
+        $this->assertStringStartsWith('data:audio/mpeg;base64,', $response->json('data.edited'));
+        $this->assertStringStartsWith('data:audio/mpeg;base64,', $response->json('data.original'));
+        $this->assertCount(2, $this->ffmpegCalls);
+        foreach ($this->ffmpegCalls as $call) {
+            $this->assertSame(['-ss', '66.17', '-t', '30'], array_slice($call, 4, 4));
+            $this->assertFileDoesNotExist(end($call));
+        }
+        $this->assertStringContainsString('aecho', $this->ffmpegCalls[0][array_search('-af', $this->ffmpegCalls[0], true) + 1]);
+        $this->assertStringNotContainsString('aecho', $this->ffmpegCalls[1][array_search('-af', $this->ffmpegCalls[1], true) + 1]);
+        $this->assertDatabaseMissing('usage_records', ['action' => 'acoustic_cover']);
+    }
+
+    public function test_a_preview_start_is_kept_inside_the_song(): void
+    {
+        $this->assertSame(170.5, AcousticCoverService::previewStart(500, 200.5));
+        $this->assertSame(12.0, AcousticCoverService::previewStart(12, 200.5));
+        $this->assertSame(0.0, AcousticCoverService::previewStart(null, 45));
+        $this->assertSame(0.0, AcousticCoverService::previewStart(10, 20));
+        $this->assertSame(0.0, AcousticCoverService::previewStart(null, 0));
+    }
+
+    public function test_pitch_can_change_without_the_tempo_and_tempo_without_the_pitch(): void
+    {
+        $service = app(AcousticCoverService::class);
+
+        // Sped up, pitch follows: faster playback only.
+        $spedUp = $service->filter('sped_up');
+        $this->assertStringContainsString('asetrate=52920', $spedUp);
+        $this->assertStringNotContainsString('atempo', $spedUp);
+
+        // Keep pitch: tempo only.
+        $keep = $service->filter('soft_acoustic', ['speed' => 0.8, 'keep_pitch' => true]);
+        $this->assertStringNotContainsString('asetrate', $keep);
+        $this->assertStringContainsString('atempo=0.8', $keep);
+
+        // +12 would be an octave; +6 semitones at normal speed: rate up, tempo back down.
+        $up = $service->filter('clean_voice', ['pitch' => 6]);
+        $this->assertStringContainsString('asetrate=62367', $up);
+        $this->assertStringContainsString('atempo=0.7071', $up);
+
+        // Slowest speed with the highest pitch needs a tempo change below 0.5: split into steps.
+        $steps = $service->filter('soft_acoustic', ['speed' => 0.7, 'keep_pitch' => true, 'pitch' => 6]);
+        $this->assertStringContainsString('atempo=0.5,atempo=0.9899', $steps);
+    }
+
+    public function test_the_new_presets_have_their_own_sound_and_name(): void
+    {
+        $service = app(AcousticCoverService::class);
+
+        $this->assertStringContainsString('apulsator', $service->filter('eight_d'));
+        $this->assertStringNotContainsString('apulsator', $service->filter('soft_acoustic'));
+        $this->assertStringContainsString('acrusher', $service->filter('lofi'));
+        $this->assertStringContainsString('bass=g=9', $service->filter('bass_boost'));
+        $this->assertStringContainsString('silenceremove', $service->filter('podcast'));
+        $this->assertStringContainsString('highpass=f=300', $service->filter('phone'));
+        $this->assertStringContainsString('lowpass=f=3400', $service->filter('phone'));
+
+        [, $headers] = $this->userWithToken(['role' => 'admin']);
+        $response = $this->cover($headers, ['preset' => 'eight_d', 'speed' => '1.3', 'pitch' => '-6', 'keep_pitch' => '1']);
+        $response->assertOk();
+        $this->assertStringContainsString('My Song (8d).mp3', (string) $response->headers->get('Content-Disposition'));
+
+        $this->cover($headers, ['speed' => '1.5', 'pitch' => '7'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['speed', 'pitch']);
+    }
+
+    private function af(int $call): string
+    {
+        return $this->ffmpegCalls[$call][array_search('-af', $this->ffmpegCalls[$call], true) + 1];
+    }
+
+    public function test_a_trimmed_version_keeps_only_that_part_and_fades_out(): void
+    {
+        [, $headers] = $this->userWithToken(['role' => 'admin']);
+
+        $this->cover($headers, ['trim_start' => '20', 'trim_end' => '80', 'speed' => '0.8'])->assertOk();
+
+        $this->assertSame(['-ss', '20', '-t', '60'], array_slice($this->ffmpegCalls[0], 4, 4));
+        // 60 s of song at 80% speed is 75 s long: the fade starts a second before.
+        $this->assertStringEndsWith('afade=t=out:st=74:d=1', $this->af(0));
+        $this->assertDatabaseHas('usage_records', ['action' => 'acoustic_cover']);
+
+        $this->cover($headers, ['trim_start' => '30', 'trim_end' => '30.5'])
+            ->assertUnprocessable()->assertJsonPath('message', 'Keep at least one second of the song.');
+        $this->cover($headers, ['trim_start' => '30', 'trim_end' => '10'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['trim_end']);
+    }
+
+    public function test_a_preview_stays_inside_the_trim_and_can_bring_the_waveform(): void
+    {
+        [, $headers] = $this->userWithToken(['role' => 'admin']);
+
+        $response = $this->cover($headers, ['preview' => '1', 'peaks' => '1', 'trim_start' => '100', 'trim_end' => '112']);
+
+        $response->assertOk()->assertJsonPath('data.start', 100)->assertJsonPath('data.length', 12);
+        $this->assertSame(['-ss', '100', '-t', '12'], array_slice($this->ffmpegCalls[0], 4, 4));
+        $peaks = $response->json('data.peaks');
+        $this->assertCount(AcousticCoverService::PEAK_BUCKETS, $peaks);
+        $this->assertSame(0, $peaks[0]);
+        $this->assertSame(100, end($peaks));
+    }
+
+    public function test_keep_video_returns_an_mp4_copying_or_retiming_the_picture(): void
+    {
+        $this->videoStreams = [['codec_type' => 'video', 'disposition' => ['attached_pic' => 0]]];
+        [, $headers] = $this->userWithToken(['role' => 'admin']);
+
+        // Same speed, whole song: the picture is copied.
+        $response = $this->cover($headers, ['preset' => 'bass_boost', 'keep_video' => '1', 'trim_silence' => '1']);
+        $response->assertOk()->assertHeader('Content-Type', 'video/mp4');
+        $this->assertStringContainsString('My Song (bass-boost).mp4', (string) $response->headers->get('Content-Disposition'));
+        $copy = $this->ffmpegCalls[0];
+        $this->assertSame(['-map', '0:v:0', '-map', '0:a:0', '-c:v', 'copy'], array_slice($copy, array_search('-map', $copy, true), 6));
+        $this->assertStringEndsWith('.mp4', end($copy));
+        $this->assertStringNotContainsString('silenceremove', $this->af(0));
+
+        // Slowed: the picture slows with the sound.
+        $this->cover($headers, ['keep_video' => '1'])->assertOk();
+        $this->assertContains('setpts=PTS/0.85', $this->ffmpegCalls[1]);
+        $this->assertContains('libx264', $this->ffmpegCalls[1]);
+    }
+
+    public function test_keep_video_needs_a_video(): void
+    {
+        $this->videoStreams = [['codec_type' => 'video', 'disposition' => ['attached_pic' => 1]]];
+        [, $headers] = $this->userWithToken(['role' => 'admin']);
+
+        $this->cover($headers, ['keep_video' => '1'])->assertUnprocessable()
+            ->assertJsonPath('message', 'This song has no video to keep (YouTube links give audio only). Turn off “Keep video” to get an MP3.');
+        $this->assertSame([], $this->ffmpegCalls);
     }
 }

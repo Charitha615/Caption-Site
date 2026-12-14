@@ -5,7 +5,7 @@ import { traceShape } from './shapes';
 import { drawBehindSubject } from '../../utils/subjectMask';
 import { drawLookText } from './captionCanvas';
 import {
-  STABILIZE_ZOOM, clipEnd, fadeLevel, fontCss, tickerLocalTime, tickerSegments, type TickerStyle, joinLength, joinPartner, sourceTime, spokenWordIndex, transformAt, type AspectRatio, type Clip, type Fill, type ShapeStyle, type Track, type Transform, type Transition,
+  STABILIZE_ZOOM, clipEnd, fadeLevel, fontCss, tickerLocalTime, tickerSegments, type TickerStyle, joinLength, joinPartner, sourceTime, spokenWordIndex, transformAt, type AspectRatio, type Clip, type Fill, type ShapeStyle, type Track, type Transform, type Transition, type Backdrop, type Crop,
 } from './model';
 
 /**
@@ -220,6 +220,79 @@ function drawPicture(
   const keyed = clip.chroma.enabled ? keyedSource(source, sx, sy, sw, sh, clip.chroma) : null;
   if (keyed) ctx.drawImage(keyed, -dw / 2, -dh / 2, dw, dh);
   else ctx.drawImage(source, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
+}
+
+/** Small scratch canvas for blurred backgrounds: blurring a small copy and scaling it up is far cheaper than blurring the frame. */
+let softCanvas: HTMLCanvasElement | null = null;
+
+/**
+ * Paints `src` over the whole frame (filling it, cropped to `crop`), blurred by `blur` (0 … 1) and
+ * darkened by `dim`. A little bigger than the frame so the blurred edges don't show.
+ */
+function paintSoft(
+  ctx: CanvasRenderingContext2D, src: HTMLVideoElement | HTMLImageElement, crop: Crop | null, w: number, h: number, blur: number, dim: number,
+) {
+  const fullW = src instanceof HTMLVideoElement ? src.videoWidth : src.naturalWidth;
+  const fullH = src instanceof HTMLVideoElement ? src.videoHeight : src.naturalHeight;
+  if (!fullW || !fullH) return;
+  const c = crop ?? { top: 0, right: 0, bottom: 0, left: 0 };
+  const sx = fullW * c.left;
+  const sy = fullH * c.top;
+  const sw = Math.max(1, fullW * (1 - c.left - c.right));
+  const sh = Math.max(1, fullH * (1 - c.top - c.bottom));
+  const over = blur > 0 ? 1.12 : 1;
+  const scale = Math.max(w / sw, h / sh) * over;
+  const dw = sw * scale;
+  const dh = sh * scale;
+  const dx = (w - dw) / 2;
+  const dy = (h - dh) / 2;
+
+  if (blur > 0) {
+    // 1/6 to 1/16 of the frame, then blurred a little more on that small canvas.
+    const shrink = 6 + blur * 10;
+    softCanvas ??= document.createElement('canvas');
+    const small = softCanvas;
+    small.width = Math.max(8, Math.round(w / shrink));
+    small.height = Math.max(8, Math.round(h / shrink));
+    const sctx = small.getContext('2d');
+    if (sctx) {
+      const k = small.width / w;
+      sctx.filter = `blur(${(1 + blur * 4).toFixed(1)}px)`;
+      sctx.drawImage(src, sx, sy, sw, sh, dx * k, dy * k, dw * k, dh * k);
+      sctx.filter = 'none';
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(small, 0, 0, w, h);
+    } else {
+      ctx.drawImage(src, sx, sy, sw, sh, dx, dy, dw, dh);
+    }
+  } else {
+    ctx.drawImage(src, sx, sy, sw, sh, dx, dy, dw, dh);
+  }
+  if (dim > 0) {
+    ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.8, dim)})`;
+    ctx.fillRect(0, 0, w, h);
+  }
+}
+
+/** The background behind a video or picture clip (see `Backdrop`), over the whole frame. */
+function paintBackdrop(ctx: CanvasRenderingContext2D, clip: Clip, backdrop: Backdrop, src: HTMLVideoElement | HTMLImageElement, w: number, h: number, source: SourceLookup) {
+  ctx.save();
+  ctx.filter = 'none';
+  if (backdrop.kind === 'color') {
+    paintFill(ctx, backdrop.fill, w, h);
+  } else if (backdrop.kind === 'blur') {
+    paintSoft(ctx, src, clip.transform.crop, w, h, backdrop.blur, backdrop.dim);
+  } else {
+    const picture = source({ ...clip, kind: 'image', mediaId: backdrop.mediaId });
+    if (picture instanceof HTMLImageElement && picture.complete && picture.naturalWidth) {
+      paintSoft(ctx, picture, null, w, h, backdrop.blur, backdrop.dim);
+    } else {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, w, h);
+    }
+  }
+  ctx.restore();
 }
 
 /** One shape clip: placed by the clip's transform (centre, size, rotation), with its animation. */
@@ -591,7 +664,10 @@ function drawClip(
     else drawText(ctx, clip, tf, t, w, h, px, extraFilter);
   } else if (clip.kind === 'video' || clip.kind === 'image') {
     const src = source(clip);
-    if (src && (!(src instanceof HTMLVideoElement) || src.readyState >= 2)) drawPicture(ctx, clip, tf, src, w, h, px, extraFilter, t);
+    if (src && (!(src instanceof HTMLVideoElement) || src.readyState >= 2)) {
+      if (clip.backdrop) paintBackdrop(ctx, clip, clip.backdrop, src, w, h, source);
+      drawPicture(ctx, clip, tf, src, w, h, px, extraFilter, t);
+    }
   }
   ctx.restore();
 }

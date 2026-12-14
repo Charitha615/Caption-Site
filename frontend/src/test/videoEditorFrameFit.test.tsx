@@ -70,7 +70,7 @@ describe('Crop to the frame from the preview', () => {
     store().addMediaClip('m-wide');
     store().addMediaClip('m-tall');
     store().select(store().clips[0].id);
-    await user.click(await screen.findByRole('button', { name: 'All 2' }));
+    await user.click(await screen.findByRole('button', { name: 'Crop all 2' }));
     const fits = () => store().clips.map((c) => [c.mediaId, c.transform.fit]);
     expect(fits()).toEqual([['m-wide', 'cover'], ['m-wide', 'cover'], ['m-tall', 'contain']]);
     store().undo();

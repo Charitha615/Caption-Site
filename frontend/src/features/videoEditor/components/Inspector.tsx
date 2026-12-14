@@ -15,6 +15,7 @@ import { useVideoEditorStore, type ClipPatch } from '../store';
 import { usePlan } from '../../../hooks/usePlan';
 import { loadSubjectSegmenter } from '../../../utils/subjectMask';
 import { Section, Slider } from './ui';
+import { BackgroundSection } from './BackgroundSection';
 import { openSubtitles } from './subtitles/shared';
 import { TimeField } from './subtitles/SubtitleLines';
 
@@ -593,6 +594,8 @@ export function Inspector() {
           <p className="ve-panel-hint">Move, resize and turn it under Position &amp; motion. Put the shape's track above a video to show it on top.</p>
         </Section>
       )}
+
+      {isPicture && <BackgroundSection clip={clip} item={item} media={media} set={set} />}
 
       {isPicture && (
         <Section title="Adjust" onReset={() => set({ filter: { ...DEFAULT_FILTER } })}>

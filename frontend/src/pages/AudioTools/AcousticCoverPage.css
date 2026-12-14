@@ -38,3 +38,41 @@
 .acoustic-toggle b { color: var(--text-main); }
 .acoustic-toggle input { accent-color: var(--brand-accent); width: 16px; height: 16px; }
 .acoustic-hint { margin: -8px 0 0; font-size: .8rem; color: var(--text-muted); }
+
+.acoustic-preset-group { display: flex; flex-direction: column; gap: 8px; }
+.acoustic-group-label { margin: 0; font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.acoustic-toggles { display: flex; flex-direction: column; gap: 10px; }
+
+.acoustic-preview { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--radius-md, 10px); border: 1px solid var(--border-color, rgba(127,127,127,.3)); }
+.acoustic-ab { display: flex; flex-direction: column; gap: 10px; }
+.acoustic-ab-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.acoustic-ab-play { width: 42px; height: 42px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--brand-accent); color: #000; cursor: pointer; }
+.acoustic-ab-switch { align-self: center; }
+.acoustic-ab-time { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text-muted); font-size: .85rem; }
+.acoustic-ab-seek, .acoustic-preview-from input { width: 100%; accent-color: var(--brand-accent); }
+.acoustic-ab .acoustic-hint, .acoustic-stale { margin: 0; }
+.acoustic-preview-from { display: flex; flex-direction: column; gap: 6px; font-size: .9rem; }
+
+.acoustic-trim { display: flex; flex-direction: column; gap: 8px; }
+.acoustic-trim .acoustic-group-label { display: inline-flex; align-items: center; gap: 6px; }
+.acoustic-wave-empty { display: flex; align-items: center; gap: 10px; margin: 0; padding: 14px 16px; border: 1px dashed var(--border-color, rgba(127,127,127,.35)); border-radius: var(--radius-md, 10px); color: var(--text-muted); font-size: .9rem; }
+.acoustic-result-video { width: 100%; max-height: 420px; border-radius: var(--radius-md, 10px); background: #000; }
+
+.trim-wave { display: flex; flex-direction: column; gap: 8px; }
+.trim-wave.is-disabled { opacity: .6; pointer-events: none; }
+.trim-wave-box { position: relative; height: 88px; border-radius: var(--radius-md, 10px); background: var(--sidebar-link-hover, rgba(127,127,127,.1)); cursor: ew-resize; touch-action: none; user-select: none; overflow: hidden; }
+.trim-wave-svg { position: absolute; inset: 6px 0; width: 100%; height: calc(100% - 12px); }
+.trim-wave-svg rect { fill: var(--text-muted); opacity: .45; }
+.trim-wave-svg rect.is-kept { fill: var(--brand-accent); opacity: 1; }
+.trim-wave-shade { position: absolute; top: 0; bottom: 0; background: rgba(0, 0, 0, .28); pointer-events: none; }
+.trim-wave-clip { position: absolute; bottom: 0; height: 4px; background: var(--text-main); opacity: .7; pointer-events: none; }
+.trim-wave-head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text-main); pointer-events: none; }
+.trim-wave-handle { position: absolute; top: 0; bottom: 0; width: 14px; margin-left: -7px; cursor: ew-resize; }
+.trim-wave-handle::before { content: ''; position: absolute; left: 5px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--brand-accent); }
+.trim-wave-handle::after { content: ''; position: absolute; left: 1px; top: 50%; width: 12px; height: 26px; margin-top: -13px; border-radius: 4px; background: var(--brand-accent); box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.trim-wave-handle:focus-visible { outline: 2px solid var(--text-main); outline-offset: 1px; }
+.trim-wave-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: .85rem; color: var(--text-muted); }
+.trim-wave-times { font-variant-numeric: tabular-nums; }
+.trim-wave-times b { color: var(--text-main); }
+.trim-wave-btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border-color, rgba(127,127,127,.35)); background: transparent; color: var(--text-main); font-size: .8rem; font-weight: 600; cursor: pointer; }
+.trim-wave-btn:last-child { margin-left: auto; }

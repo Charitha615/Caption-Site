@@ -542,6 +542,15 @@ function Editor() {
     setName, setAspect, undo, redo, splitAtPlayhead, deleteSelected, rippleDeleteSelected, duplicateSelected, closeGaps, toggleSnap,
     setZoom, setPlayhead,
   } = useVideoEditorStore.getState();
+  const changeAspect = (next: AspectRatio) => {
+    const added = useVideoEditorStore.getState().changeAspect(next);
+    if (added > 0) {
+      addToast({
+        type: 'info',
+        message: `Filled the bars with a blurred background on ${added === 1 ? 'the clip' : `${added} clips`} that don't fit ${next}. Change it under Background, or press Ctrl+Z.`,
+      });
+    }
+  };
   // Zoom so the whole video fits the visible timeline.
   const zoomToFit = () => setZoom(((window.innerWidth - 190) / Math.max(total, 5)) * 0.92);
   const { importFiles } = useImportFiles();
@@ -624,7 +633,7 @@ function Editor() {
         <button type="button" className="ve-icon-btn" onClick={() => setReportOpen(true)} aria-label="Report a problem" title="Report a problem"><Bug size={16} /></button>
         <button type="button" className="ve-icon-btn" onClick={undo} disabled={!canUndo} aria-label="Undo" title="Undo (Ctrl+Z)"><Undo2 size={16} /></button>
         <button type="button" className="ve-icon-btn" onClick={redo} disabled={!canRedo} aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><Redo2 size={16} /></button>
-        <select className="ve-select" value={aspect} onChange={(e) => setAspect(e.target.value as AspectRatio)} aria-label="Aspect ratio">
+        <select className="ve-select" value={aspect} onChange={(e) => changeAspect(e.target.value as AspectRatio)} aria-label="Aspect ratio">
           {ASPECTS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
         </select>
         <button type="button" className="ve-reset-btn ve-studio-btn" onClick={() => setStudioOpen(true)} disabled={total === 0} title="Send this video to Caption Studio for animated, styled captions">

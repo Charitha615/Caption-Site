@@ -12,6 +12,7 @@ import {
   type AnimProp, type AspectRatio, type ChromaKey, type Clip, type Fill, type FilterSettings, type Keyframes, type MediaItem,
   type ClipWord, type Stabilization, type TextStyle, type TickerStyle, type Track, type TrackKind, type Transform, type Transition,
   DEFAULT_SHAPE, type ShapeStyle,
+  ASPECTS, DEFAULT_BLUR_BACKDROP, needsBackdrop, type Backdrop,
 } from './model';
 
 /** A subtitle line to place: timeline seconds, with optional word timings (also timeline seconds). */
@@ -98,6 +99,8 @@ export interface ClipPatch {
   ticker?: Partial<TickerStyle>;
   filter?: Partial<FilterSettings>;
   transform?: Partial<Transform>;
+  /** Replaces the background around the picture; null removes it. */
+  backdrop?: Backdrop | null;
   fill?: Partial<Fill>;
   shape?: Partial<ShapeStyle>;
   /** Replaces the keyframes of the properties it names (an empty list removes them). */
@@ -137,6 +140,11 @@ export interface VideoEditorState extends Snapshot {
   /** Gives a missing media item its file again (found on this device). */
   relinkMedia: (id: string, found: Pick<MediaItem, 'url'> & Partial<MediaItem>) => void;
   setAspect: (aspect: AspectRatio) => void;
+  /**
+   * Changes the frame shape as one undo step. Full-size videos and pictures that now leave bars get a
+   * blurred copy of themselves behind them (unless `backgrounds` is false). Returns how many got one.
+   */
+  changeAspect: (aspect: AspectRatio, backgrounds?: boolean) => number;
   addMedia: (item: MediaItem) => void;
   removeMedia: (id: string) => void;
   /** Stores the waveform of a media item once it has been worked out. */
@@ -328,6 +336,7 @@ function applyPatch(clip: Clip, patch: ClipPatch, media: MediaItem[]): Clip {
     chroma: patch.chroma ? { ...clip.chroma, ...patch.chroma } : clip.chroma,
     words: patch.text !== undefined && patch.text !== clip.text ? undefined : clip.words,
     stabilize: patch.stabilize === null ? undefined : patch.stabilize ?? clip.stabilize,
+    backdrop: patch.backdrop === null ? undefined : patch.backdrop ?? clip.backdrop,
   };
   if (patch.speed !== undefined && patch.speed !== clip.speed && hasSource(clip)) {
     const span = clip.duration * clip.speed;
@@ -539,6 +548,25 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
     relinkMedia: (id, found) =>
       set((s) => ({ media: s.media.map((m) => (m.id === id ? { ...m, ...found, id, missing: false } : m)) })),
     setAspect: (aspect) => set({ aspect }),
+
+    changeAspect: (aspect, backgrounds = true) => {
+      const { clips, media } = get();
+      if (aspect === get().aspect) return 0;
+      record(true);
+      lastEdit = { id: '', at: 0 };
+      const frameRatio = ASPECTS.find((a) => a.value === aspect)!.ratio;
+      const byId = new Map(media.map((m) => [m.id, m]));
+      let added = 0;
+      const next = backgrounds
+        ? clips.map((c) => {
+          if (!needsBackdrop(c, c.mediaId ? byId.get(c.mediaId) : undefined, frameRatio)) return c;
+          added++;
+          return { ...c, backdrop: { ...DEFAULT_BLUR_BACKDROP } };
+        })
+        : clips;
+      set({ aspect, clips: next });
+      return added;
+    },
     addMedia: (item) => set((s) => ({ media: [...s.media, item] })),
     removeMedia: (id) => {
       const item = get().media.find((m) => m.id === id);
