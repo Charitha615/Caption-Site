@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
@@ -16,7 +16,7 @@ const own = (over = {}) => ({ uuid: 'r1', rating: 5, body: 'Best Sinhala caption
 describe('Reviews', () => {
   beforeEach(() => Object.values(api).forEach((m) => m.mockReset()));
 
-  it('the sign-in panel shows real approved reviews first, then the samples', async () => {
+  it('the sign-in panel shows only real approved reviews', async () => {
     api.listPublic.mockResolvedValue([{ uuid: 'a', rating: 5, body: 'සිංහල captions ගොඩක් ලේසියි now.', role: 'Car reviewer', name: 'Nimal Perera', avatar_url: null, created_at: null }]);
     render(
       <MemoryRouter initialEntries={['/login']}>
@@ -28,19 +28,20 @@ describe('Reviews', () => {
     await waitFor(() => expect(within(panel).getByRole('figure')).toHaveTextContent('Nimal Perera'));
     expect(within(panel).getByRole('figure')).toHaveTextContent(/ගොඩක් ලේසියි/);
     expect(within(panel).getByRole('button', { name: /Show the review from Nimal Perera/ })).toBeInTheDocument();
-    // The samples stay on the globe after the real reviews.
-    expect(within(panel).getByRole('button', { name: 'Show the review from Chamod Senanayake, Auckland' })).toBeInTheDocument();
+    expect(within(panel).getAllByRole('button', { name: /Show the review from/ })).toHaveLength(1);
   });
 
-  it('shows the samples when there are no approved reviews yet', async () => {
+  it('shows no reviews when none are approved yet', async () => {
     api.listPublic.mockResolvedValue([]);
     render(
       <MemoryRouter initialEntries={['/login']}>
         <Routes><Route element={<AuthLayout />}><Route path="/login" element={<p>form</p>} /></Route></Routes>
       </MemoryRouter>,
     );
-    await waitFor(() => expect(screen.getByRole('figure')).toHaveTextContent('Chamod Senanayake'));
-    expect(screen.getByRole('button', { name: 'Show the review from Nadeesha Fernando, Colombo' })).toBeInTheDocument();
+    await act(async () => { await api.listPublic.mock.results[0]!.value; });
+    expect(screen.getByText('form')).toBeInTheDocument();
+    expect(screen.queryByRole('figure')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Show the review from/ })).not.toBeInTheDocument();
   });
 
   it('a user rates the product and sees it is waiting for approval', async () => {
