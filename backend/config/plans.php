@@ -21,8 +21,8 @@
 |                      needed; AI voices on it are capped by `server_voice_characters_per_day`
 |                      (after that the user's own key is used, if they saved one)
 |   priority_support   priority WhatsApp support (everyone can message us; Pro is answered first)
-|   acoustic_cover     Audio tools: soft acoustic / slowed + reverb versions of a song. Until
-|                      `released.acoustic_cover` is on, only admins can use it (others see "Coming soon").
+|   acoustic_cover     Audio tools: soft acoustic / slowed + reverb versions of a song and
+|                      voice clean-up. Turning `released.acoustic_cover` off hides it from everyone but admins.
 |
 | AI limits also depend on whose Gemini key runs the request (UsageService::aiKeySource):
 |   platform   our GEMINI_API_KEY — the plan's limits above
@@ -65,9 +65,9 @@ return [
         'days' => (int) env('TRIAL_DAYS', 7),
     ],
 
-    /** Features still in development: off = admins only, everyone else sees "Coming soon". */
+    /** Feature switches: off = admins only, everyone else sees "Coming soon". */
     'released' => [
-        'acoustic_cover' => (bool) env('ACOUSTIC_COVER_RELEASED', false),
+        'acoustic_cover' => (bool) env('ACOUSTIC_COVER_RELEASED', true),
     ],
 
     'plans' => [

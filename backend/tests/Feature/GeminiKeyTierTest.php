@@ -11,6 +11,7 @@ use App\Services\AI\GeminiQuota;
 use App\Services\AI\GeminiTextAssistant;
 use App\Services\Usage\UsageService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Tests\TestCase;
@@ -141,6 +142,18 @@ class GeminiKeyTierTest extends TestCase
         $usage->ensureCaptionMinutesRemain($user, 61);
     }
 
+    public function test_paid_plans_never_get_the_daily_minute_cap_even_without_a_server_key(): void
+    {
+        $usage = app(UsageService::class);
+        foreach (['pro', 'unlimited'] as $plan) {
+            $user = $this->withKey(User::AI_KEY_TIER_FREE, $plan); // setUp leaves the server key empty
+            $usage->record($user, UsageRecord::ACTION_CAPTION_GENERATION, 600, 'seconds');
+
+            $usage->ensureCaptionMinutesRemain($user, 312);
+            $this->assertNull($usage->summary($user)['ai_key']['caption_minutes_today']['limit'], $plan);
+        }
+    }
+
     public function test_the_daily_limit_is_explained_in_plain_words_and_named_in_the_response(): void
     {
         $usage = app(UsageService::class);
@@ -159,7 +172,7 @@ class GeminiKeyTierTest extends TestCase
         // The app is told which limit it was, to explain it and offer the way out.
         $this->actingAs($user)
             ->postJson('/api/video-editor/ai/transcribe', [
-                'audio' => \Illuminate\Http\UploadedFile::fake()->createWithContent('part-1.wav', $this->wav(5)),
+                'audio' => UploadedFile::fake()->createWithContent('part-1.wav', $this->wav(5)),
                 'language' => 'si',
                 'part' => 1,
             ])

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
+  AudioLines,
   LayoutDashboard,
   FolderKanban,
   PlusCircle,
@@ -86,6 +87,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
           <FolderKanban size={18} aria-hidden="true" />
           <span>Projects</span>
         </NavLink>
+        {(user?.audio_tools?.released || user?.audio_tools?.available) && (
+          <NavLink to="/audio-tools/acoustic-cover" className={linkClass}>
+            <AudioLines size={18} aria-hidden="true" />
+            <span>Audio editor</span>
+          </NavLink>
+        )}
         <NavLink to="/settings" className={linkClass}>
           <Settings size={18} aria-hidden="true" />
           <span>Settings</span>

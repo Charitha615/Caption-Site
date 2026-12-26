@@ -71,8 +71,7 @@ class MediaIngestService
 
         // A project has one source video: remove the files it replaces.
         foreach ($previous as $old) {
-            $this->storage->delete($old->disk, $old->file_path);
-            $this->storage->delete($old->disk, $old->audio_path);
+            $this->storage->deleteMedia($old);
             $old->delete();
         }
 

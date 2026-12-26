@@ -36,6 +36,8 @@ import { useImportFiles } from '../../features/videoEditor/useImportFiles';
 import { CaptionStudioDialog, OPEN_CAPTION_STUDIO } from '../../features/videoEditor/components/CaptionStudioDialog';
 import { fetchCaptionProject, placeCaptionProject, type FromCaptionsProgress } from '../../features/videoEditor/fromCaptions';
 import { FROM_CAPTIONS_PARAM } from '../../features/handoff/captionHandoff';
+import { clearEditedSound, peekEditedSound } from '../../features/handoff/audioHandoff';
+import { placeEditedSound } from '../../features/videoEditor/clipSound';
 import { OPEN_VIDEO_PROJECT_PARAM } from '../../features/videoEditor/paths';
 import { toAppError } from '../../services/errors';
 import { ReportIssueDialog } from '../../features/support/ReportIssueDialog';
@@ -457,7 +459,8 @@ function useOpenSavedProject(ready: boolean, openOnline: (uuid: string) => Promi
  */
 function useReopenedPrompt(ready: boolean) {
   const [params] = useSearchParams();
-  const linked = params.has(FROM_CAPTIONS_PARAM) || params.has(OPEN_VIDEO_PROJECT_PARAM);
+  // A sound coming back from the Audio Editor belongs to the open video.
+  const [linked] = useState(() => params.has(FROM_CAPTIONS_PARAM) || params.has(OPEN_VIDEO_PROJECT_PARAM) || peekEditedSound() !== null);
   const [prompt, setPrompt] = useState<Reopened | null>(null);
   useEffect(() => {
     if (!ready) return;
@@ -467,6 +470,26 @@ function useReopenedPrompt(ready: boolean) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
   return { prompt, close: () => setPrompt(null) };
+}
+
+/** Places a sound made in the Audio Editor once the open video is loaded. */
+function useEditedSound(ready: boolean, importFiles: (files: File[]) => Promise<string[]>) {
+  const addToast = useToastStore((st) => st.addToast);
+  useEffect(() => {
+    const sound = ready ? peekEditedSound() : null;
+    if (!sound) return;
+    clearEditedSound();
+    void importFiles([sound.file]).then(([id]) => {
+      if (!id) return;
+      const placed = placeEditedSound(id, sound.clip);
+      addToast({
+        type: 'success',
+        message: placed === 'clip' ? 'The new sound is on your clip. The original stays in your media.'
+          : sound.clip ? 'That clip has changed, so the new sound was added on its own track.' : 'Added to your video.',
+      });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
 }
 
 function togglePlay() {
@@ -554,6 +577,7 @@ function Editor() {
   // Zoom so the whole video fits the visible timeline.
   const zoomToFit = () => setZoom(((window.innerWidth - 190) / Math.max(total, 5)) * 0.92);
   const { importFiles } = useImportFiles();
+  useEditedSound(ready, importFiles);
   // Files dragged from the computer can be dropped anywhere in the editor.
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);

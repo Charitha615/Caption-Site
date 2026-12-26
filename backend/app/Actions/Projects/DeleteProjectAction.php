@@ -20,8 +20,7 @@ class DeleteProjectAction
     public function execute(Project $project): bool
     {
         foreach ($project->mediaFiles()->get() as $media) {
-            $this->storage->delete($media->disk, $media->file_path);
-            $this->storage->delete($media->disk, $media->audio_path);
+            $this->storage->deleteMedia($media);
             $media->update(['file_size' => 0]);
             $media->delete();
         }

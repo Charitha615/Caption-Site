@@ -20,6 +20,7 @@ const TITLES: Array<[RegExp, string]> = [
   [/^\/billing/, 'Plans & billing'],
   [/^\/support/, 'Help'],
   [/^\/video-editor/, 'Video editor'],
+  [/^\/audio-tools/, 'Audio editor'],
   [/^\/admin\/users/, 'Users'],
   [/^\/admin\/signups/, 'Sign-ups'],
   [/^\/admin\/notifications/, 'Send notifications'],

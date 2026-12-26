@@ -91,6 +91,7 @@ export const PRICING_PLANS: PricingPlan[] = [
       'Captions behind the person — big outlined text that sits behind you',
       'AI runs on your own Google API key, added once in your account',
       'AI tools: long video to Shorts, auto-reframe, voice-over, conversations, translation, script writer, titles',
+      'Audio editor: clean voice, background music, slowed + reverb, karaoke, voice changer',
       'Unlimited subtitle exports, 300 AI requests a day',
       '50 GB storage',
       'Priority WhatsApp support',

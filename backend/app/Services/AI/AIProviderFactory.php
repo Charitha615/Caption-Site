@@ -6,6 +6,7 @@ use App\Exceptions\AIKeyRequiredException;
 use App\Exceptions\UsageLimitExceededException;
 use App\Models\User;
 use App\Services\Usage\UsageService;
+use App\Support\AppLog;
 
 /**
  * Chooses the AI provider for a user's request.
@@ -158,6 +159,10 @@ class AIProviderFactory
     {
         if ($allowPlanKey && $this->planIncludesAi($user)) {
             return [(string) config('ai.gemini.api_key'), false];
+        }
+        if ($user->hasFeature('server_ai_key') && ! $this->hasServerKey()) {
+            // A paid plan includes AI, but GEMINI_API_KEY is empty on this server.
+            AppLog::warning('ai.platform_key_missing', ['user' => $user->id, 'plan' => $user->planKey()]);
         }
         if ($user->hasAiKey()) {
             return [(string) $user->gemini_api_key, true];

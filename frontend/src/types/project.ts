@@ -58,6 +58,8 @@ export interface Project {
   language: string;
   thumbnail?: string | null;
   video_url?: string | null;
+  /** The Audio Editor changed the video's sound; the original can be put back. */
+  sound_edited?: boolean;
   settings?: Record<string, unknown> | null;
   captions_count?: number;
   media_files_count?: number;

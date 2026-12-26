@@ -25,8 +25,8 @@ import type { Project } from '../../types/project';
 import './DashboardPage.css';
 
 /**
- * Audio editor (acoustic covers): "Coming soon" while in development, except for admins ("Dev");
- * once released, Pro/Unlimited open it ("New") and Free sees the upgrade page ("Pro").
+ * Audio editor (acoustic covers): Pro/Unlimited open it ("New") and Free sees the upgrade page ("Pro").
+ * With the release switch off it is "Coming soon", except for admins ("Dev").
  */
 const AudioToolCard: React.FC = () => {
   const tools = useAuthStore((s) => s.user?.audio_tools);

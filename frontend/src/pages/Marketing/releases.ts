@@ -29,6 +29,23 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.3.0',
+    date: '2026-12-26',
+    title: 'Captions, video and audio, working together',
+    description: 'Sinsub 1.3: the new Audio Editor makes slowed + reverb, sped up, lo-fi and 8D versions of a song, and cleans background noise from voice recordings.',
+    intro: 'Version 1.3 adds the Audio Editor. Change the sound of a song or clean up a voice recording, compare before and after, then download the result. It is included in Pro and Unlimited.',
+    added: [
+      { title: 'Thirteen sound styles', text: 'Soft acoustic, Slowed + reverb, Sped up, Lo-fi, 8D audio, Bass boost and Karaoke for music; Clean voice, Podcast voice and Phone / radio for speech; and Deep voice, Chipmunk and Robot voice changers. Fine-tune speed, pitch, reverb, bass, treble, fades and noise removal yourself.' },
+      { title: 'Captions, video and audio together', text: 'Open a caption project’s sound in the Audio Editor and save it back: the captions stay in time, and you can always return to the original sound. Send a clip from the video editor and put the new sound back on it, or add any result to your video.' },
+      { title: 'Record and add background music', text: 'Record your voice in the browser, then add music that gets quieter while you speak. Use a ready-made style, free to use anywhere, or your own file.' },
+      { title: 'Karaoke versions', text: 'Take the singer out of a stereo song and keep the music. Some echo of the voice can stay.' },
+      { title: 'Before and after preview', text: 'Hear a 30-second preview first and switch between the original and the new sound while it plays.' },
+      { title: 'Trim on a waveform', text: 'Drag the ends of the waveform to keep only the part you want.' },
+      { title: 'Files or links', text: 'Use an audio or video file up to 200 MB, or paste a link. Up to 15 minutes are processed at a time. Use only songs you own or have permission to use.' },
+      { title: 'Keep the video', text: 'Start from a video and get an MP4 back with the new sound, or download just the sound as MP3, WAV or M4A.' },
+    ],
+  },
+  {
     version: '1.2.0',
     date: '2026-12-14',
     title: 'Turn long videos into Shorts',

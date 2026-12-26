@@ -219,9 +219,16 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     // Video editor: download media from a TikTok or direct link (returned as a file, not stored).
     Route::post('/video-editor/import-link', [VideoEditorImportController::class, 'link'])->middleware('throttle:uploads');
 
-    // Audio tools (Pro/Unlimited; admins only until released — see config/plans.php `released`).
+    // Audio tools (Pro/Unlimited; ACOUSTIC_COVER_RELEASED=false hides them from everyone but admins).
+    Route::put('/audio-tools/uploads/{upload}', [AudioToolController::class, 'upload'])
+        ->whereUuid('upload')->middleware(['can:use-acoustic-cover', 'throttle:upload-chunks']);
     Route::post('/audio-tools/acoustic-cover', [AudioToolController::class, 'acousticCover'])
         ->middleware(['can:use-acoustic-cover', 'throttle:uploads']);
+
+    Route::post('/projects/{project}/sound', [AudioToolController::class, 'saveToProject'])
+        ->middleware(['can:use-acoustic-cover', 'throttle:uploads']);
+    // Not limited to a plan: whoever has an edited project can get the original back.
+    Route::delete('/projects/{project}/sound', [AudioToolController::class, 'restoreProjectSound'])->middleware('throttle:exports');
 
     Route::get('/caption-templates', [CaptionTemplateController::class, 'index']);
     Route::post('/caption-templates', [CaptionTemplateController::class, 'store'])->middleware('throttle:30,1');
