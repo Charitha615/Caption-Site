@@ -41,15 +41,35 @@ function noiseBuffer(ctx: BaseAudioContext): AudioBuffer {
   return buffer;
 }
 
+/** Bars rendered before the music repeats. */
+const LOOP_BARS = 8;
+/** Extra time rendered after the loop, so its echoes ring on into the repeat. */
+const TAIL_SECONDS = 4;
+
+/**
+ * A rendered loop (with its tail) repeated to `samples`, fading out over the last 3 seconds. Rendering the
+ * whole length instead would take minutes for a long video: the cost grows with the square of the note count.
+ */
+export function repeatLoop(rendered: Float32Array, loop: number, samples: number, fade: number): Float32Array {
+  const out = new Float32Array(samples);
+  for (let start = 0; start < samples; start += loop) {
+    const end = Math.min(rendered.length, samples - start);
+    for (let i = 0; i < end; i++) out[start + i]! += rendered[i]!;
+  }
+  for (let i = Math.max(0, samples - fade); i < samples; i++) out[i]! *= (samples - i) / fade;
+  return out;
+}
+
 /** A WAV file of `seconds` of music in the given style, fading out at the end. */
 export async function generateMusic(id: MusicStyleId, seconds: number): Promise<File> {
   const style = MUSIC_STYLES.find((s) => s.id === id) ?? MUSIC_STYLES[0]!;
   const length = Math.max(5, Math.min(600, seconds));
-  const ctx = new OfflineAudioContext(2, Math.ceil(length * RATE), RATE);
+  const beat = 60 / style.bpm;
+  const bar = beat * 4;
+  const loop = Math.round(LOOP_BARS * bar * RATE);
+  const ctx = new OfflineAudioContext(2, loop + TAIL_SECONDS * RATE, RATE);
   const master = ctx.createGain();
-  master.gain.setValueAtTime(0.8, 0);
-  master.gain.setValueAtTime(0.8, Math.max(0, length - 3));
-  master.gain.linearRampToValueAtTime(0, length);
+  master.gain.value = 0.8;
   // A simple echo for some space.
   const delay = ctx.createDelay(1);
   delay.delayTime.value = (60 / style.bpm) * 0.75;
@@ -103,9 +123,7 @@ export async function generateMusic(id: MusicStyleId, seconds: number): Promise<
     src.start(at, Math.random() * 0.5, dur + 0.05);
   };
 
-  const beat = 60 / style.bpm;
-  const bar = beat * 4;
-  for (let b = 0; b * bar < length; b++) {
+  for (let b = 0; b < LOOP_BARS; b++) {
     const t0 = b * bar;
     const chord = style.chords[b % style.chords.length]!;
     // Pad: the chord held for the bar.
@@ -135,6 +153,8 @@ export async function generateMusic(id: MusicStyleId, seconds: number): Promise<
   }
 
   const rendered = await ctx.startRendering();
-  const wav = encodeWav(rendered);
+  const samples = Math.ceil(length * RATE);
+  const channels = [0, 1].map((ch) => repeatLoop(rendered.getChannelData(ch), loop, samples, 3 * RATE));
+  const wav = encodeWav({ numberOfChannels: 2, sampleRate: RATE, length: samples, getChannelData: (ch) => channels[ch]! });
   return new File([wav], `${style.label} (${Math.round(length)}s).wav`, { type: 'audio/wav' });
 }

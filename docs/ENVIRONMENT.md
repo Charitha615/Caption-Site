@@ -72,7 +72,7 @@ Templates: `backend/.env.example` and `frontend/.env.example`. **Never commit `.
 |---|---|---|
 | `AI_PROVIDER` | `gemini` | `gemini` or `fake` (sample captions without any key; development/tests only) |
 | `AI_ALLOW_SERVER_KEY` | `false` | Each user adds their **own** Google AI key in Account & usage. Set `true` to let users without a key fall back to `GEMINI_API_KEY` (the platform then pays for their AI usage) |
-| `GEMINI_API_KEY` | — | Server's own key; only used when `AI_ALLOW_SERVER_KEY=true` |
+| `GEMINI_API_KEY` | — | Server's own key, with billing on. **Required in production:** Pro and Unlimited run all AI on it (empty = they fall back to their own key, logged as `ai.platform_key_missing`). Other users only use it when `AI_ALLOW_SERVER_KEY=true` |
 | `GEMINI_TRANSCRIBE_MODEL` | `gemini-3.5-transcribe` | Speech → timed words (Interactions API, word timestamps, speaker labels). Empty = transcribe with the text model |
 | `GEMINI_TEXT_MODEL` | `gemini-3.8-flash` | Caption clean-up (punctuation, spacing, Sinhala Unicode) and fallback transcription. `GEMINI_MODEL` is accepted as the old name |
 | `GEMINI_CAPTION_CLEANUP` | `true` | Run the text model over transcribed captions. Timing is never changed; the original stays in `metadata.original_text` and the transcript |
@@ -90,6 +90,7 @@ Templates: `backend/.env.example` and `frontend/.env.example`. **Never commit `.
 
 | Variable | Default | Purpose |
 |---|---|---|
+| `ACOUSTIC_COVER_RELEASED` | `true` | Audio Editor for Pro and Unlimited. `false` = admins only, others see "Coming soon" |
 | `FFMPEG_BINARY` | `ffmpeg` | Must include libass ≥ 0.17 |
 | `FFPROBE_BINARY` | `ffprobe` | |
 | `CAPTION_FONTS_PATH` | `storage/app/fonts` | Fonts burned into MP4s |

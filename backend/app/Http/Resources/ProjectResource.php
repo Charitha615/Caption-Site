@@ -25,6 +25,8 @@ class ProjectResource extends JsonResource
             'language' => $this->language,
             'thumbnail' => $this->thumbnailUrl(),
             'video_url' => $this->primaryMediaFile?->streamUrl(),
+            // The Audio Editor changed this video's sound; the original can be put back.
+            'sound_edited' => $this->primaryMediaFile?->originalSound() !== null,
             'settings' => $this->settings,
             'captions_count' => $this->whenCounted('captions', $this->captions_count),
             'media_files_count' => $this->whenCounted('mediaFiles', $this->media_files_count),

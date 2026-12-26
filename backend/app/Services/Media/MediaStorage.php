@@ -105,6 +105,14 @@ class MediaStorage
         return $dir.'/'.Str::uuid().'.'.ltrim($extension, '.');
     }
 
+    /** Removes a source video's files: the video, its extracted sound, and the original kept when its sound was edited. */
+    public function deleteMedia(MediaFile $media): void
+    {
+        $this->delete($media->disk, $media->file_path);
+        $this->delete($media->disk, $media->audio_path);
+        $this->delete($media->disk, $media->originalSound()['file_path'] ?? null);
+    }
+
     public function delete(?string $disk, ?string $path): void
     {
         if ($disk && $path) {

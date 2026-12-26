@@ -56,6 +56,16 @@ class MediaFile extends Model
         return 'uuid';
     }
 
+    /**
+     * The untouched upload, kept while the Audio Editor's version of the video is in use (see ProjectSoundService).
+     *
+     * @return array{file_path: string, file_name: string, mime_type: string|null, file_size: int}|null
+     */
+    public function originalSound(): ?array
+    {
+        return $this->metadata['original_sound'] ?? null;
+    }
+
     /** Signed, expiring URL to the Range-capable stream endpoint (see MediaStreamController). */
     public function streamUrl(): string
     {

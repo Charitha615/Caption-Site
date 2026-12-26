@@ -68,9 +68,11 @@ HORIZON_BASIC_AUTH_USER=ops
 HORIZON_BASIC_AUTH_PASSWORD=<long random>
 AI_PROVIDER=gemini
 AI_ALLOW_SERVER_KEY=false         # users bring their own Google AI key
-GEMINI_API_KEY=                   # only needed if AI_ALLOW_SERVER_KEY=true
+GEMINI_API_KEY=<key with billing on>  # REQUIRED: Pro and Unlimited run all their AI on it
 FFMPEG_BINARY=/usr/bin/ffmpeg
 FFPROBE_BINARY=/usr/bin/ffprobe
+YTDLP_BINARY=yt-dlp               # YouTube/TikTok links; pip install yt-dlp and keep it updated
+ACOUSTIC_COVER_RELEASED=true      # Audio Editor for Pro/Unlimited; false = admins only
 LOG_LEVEL=info
 BRAND_NAME=SampleCap
 ```
@@ -91,7 +93,7 @@ server {
         include fastcgi_params;
         fastcgi_pass unix:/run/php/php8.3-fpm.sock;
         fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
-        fastcgi_read_timeout 300;      # assembling large uploads
+        fastcgi_read_timeout 1600;     # Audio Editor renders while the user waits (video: up to 25 min)
     }
     location ~ /\.(?!well-known) { deny all; }
 }

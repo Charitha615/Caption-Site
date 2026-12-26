@@ -208,9 +208,15 @@ class UsageService
         return $rounded == 1.0 ? '1 minute' : rtrim(rtrim(number_format($rounded, 1), '0'), '.').' minutes';
     }
 
-    /** Captioning per Google day allowed on a free-tier own key; null = no such cap. */
+    /**
+     * Captioning per Google day allowed on a free-tier own key; null = no such cap. Plans that include
+     * AI never have it, even when the platform's key is missing and their own key has to stand in.
+     */
     private function freeKeyDailyMinutes(User $user): ?int
     {
+        if ($user->hasFeature('server_ai_key')) {
+            return null;
+        }
         $cap = config('ai.free_key.caption_minutes_per_day');
 
         return $cap !== null && $this->aiKeySource($user) === self::KEY_OWN_FREE ? (int) $cap : null;
@@ -359,10 +365,16 @@ class UsageService
         if ($limits['max_upload_mb'] !== null && $bytes > $limits['max_upload_mb'] * 1048576) {
             throw new UsageLimitExceededException("Videos on your plan can be up to {$limits['max_upload_mb']} MB.", 'max_upload_mb');
         }
-        if ($limits['storage_mb'] !== null && $this->storageBytes($user) + $bytes > $limits['storage_mb'] * 1048576) {
+        $this->ensureCanStore($user, $bytes);
+        $this->ensureCaptionMinutesRemain($user, 0);
+    }
+
+    public function ensureCanStore(User $user, int $bytes): void
+    {
+        $limit = $this->limits($user)['storage_mb'];
+        if ($limit !== null && $this->storageBytes($user) + $bytes > $limit * 1048576) {
             throw new UsageLimitExceededException('You are out of storage. Delete old projects or exports to free up space.', 'storage_mb');
         }
-        $this->ensureCaptionMinutesRemain($user, 0);
     }
 
     /** @param float $seconds media duration about to be captioned (0 when not known yet) */

@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from 'react';
-import {
+import { AudioLines,
   AlertCircle,
   Check,
   ChevronLeft,
@@ -26,6 +26,8 @@ import { renameProject } from '../../services/session';
 import { tip } from '../../shortcuts';
 import { useNavigate } from 'react-router-dom';
 import { videoEditorPathFor } from '../../../handoff/captionHandoff';
+import { audioEditorPathFor } from '../../../handoff/audioHandoff';
+import { useAuthStore } from '../../../../stores/authStore';
 import { ReportIssueDialog } from '../../../support/ReportIssueDialog';
 import { IconButton } from '../controls';
 
@@ -132,16 +134,15 @@ export function ReportProblemButton() {
   );
 }
 
-/** Opens this project's video and captions in the video editor (cuts, music, effects). */
-export function EditVideoButton({ compact = false }: { compact?: boolean }) {
+/** Saves the captions, then opens this project in another editor. */
+function useOpenElsewhere() {
   const navigate = useNavigate();
   const uuid = useEditorProjectStore((s) => s.projectUuid);
   const hasVideo = useEditorProjectStore((s) => s.hasServerVideo);
   const isDemo = useEditorProjectStore((s) => s.isDemo);
   const { addToast } = useToastStore();
   const [busy, setBusy] = useState(false);
-  if (isDemo || !uuid || !hasVideo) return null;
-  const go = async () => {
+  const go = async (path: string) => {
     setBusy(true);
     try {
       await flush();
@@ -150,12 +151,32 @@ export function EditVideoButton({ compact = false }: { compact?: boolean }) {
     } finally {
       setBusy(false);
     }
-    navigate(videoEditorPathFor(uuid));
+    navigate(path);
   };
+  return { uuid: !isDemo && hasVideo ? uuid : null, busy, go };
+}
+
+/** Opens this project's video and captions in the video editor (cuts, music, effects). */
+export function EditVideoButton({ compact = false }: { compact?: boolean }) {
+  const { uuid, busy, go } = useOpenElsewhere();
+  if (!uuid) return null;
   return (
-    <button type="button" className="ed-btn is-ghost" disabled={busy} onClick={() => void go()} data-tip="Open this video in the video editor: cut, add music, effects and more">
+    <button type="button" className="ed-btn is-ghost" disabled={busy} onClick={() => void go(videoEditorPathFor(uuid))} aria-label="Edit video" data-tip="Open this video in the video editor: cut, add music, effects and more">
       {busy ? <Loader2 size={15} className="ed-spin" /> : <Clapperboard size={15} />}
       {!compact && <span className="ed-hide-sm">Edit video</span>}
+    </button>
+  );
+}
+
+/** Opens this project's sound in the Audio Editor; it saves back here and the captions stay. */
+export function EditSoundButton({ compact = false }: { compact?: boolean }) {
+  const { uuid, busy, go } = useOpenElsewhere();
+  const available = useAuthStore((s) => s.user?.audio_tools?.available || s.user?.audio_tools?.released);
+  if (!uuid || !available) return null;
+  return (
+    <button type="button" className="ed-btn is-ghost" disabled={busy} onClick={() => void go(audioEditorPathFor(uuid))} aria-label="Edit sound" data-tip="Clean the voice, add music and more in the Audio Editor. Your captions stay as they are.">
+      {busy ? <Loader2 size={15} className="ed-spin" /> : <AudioLines size={15} />}
+      {!compact && <span className="ed-hide-sm">Edit sound</span>}
     </button>
   );
 }
@@ -207,6 +228,7 @@ export const EditorToolbar = memo(function EditorToolbar({ showInspectorToggle }
           </IconButton>
         )}
         <EditVideoButton />
+        <EditSoundButton />
         <button type="button" className="ed-btn is-accent" onClick={() => ui().setExportOpen(true)}>
           <Download size={15} />
           Export

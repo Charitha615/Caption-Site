@@ -16,7 +16,7 @@ import { ToolPanel, ToolStrip } from './panels/ToolPanel';
 import { PlayerControls } from './player/PlayerControls';
 import { VideoStage } from './player/VideoStage';
 import { Timeline } from './timeline/Timeline';
-import { EditorToolbar, EditVideoButton, ProjectTitle, ReportProblemButton, SaveIndicator, UndoRedoButtons } from './toolbar/EditorToolbar';
+import { EditorToolbar, EditSoundButton, EditVideoButton, ProjectTitle, ReportProblemButton, SaveIndicator, UndoRedoButtons } from './toolbar/EditorToolbar';
 import { useLeaveEditor } from '../hooks/useLeaveEditor';
 
 const Player = memo(function Player({ compact = false }: { compact?: boolean }) {
@@ -116,6 +116,7 @@ function MobileEditor() {
         <div className="ed-toolbar-group">
           <UndoRedoButtons />
           <EditVideoButton compact />
+          <EditSoundButton compact />
           <ReportProblemButton />
           <IconButton tip="Export" onClick={() => useUIStore.getState().setExportOpen(true)} className="ed-mobile-export">
             <Download size={18} />

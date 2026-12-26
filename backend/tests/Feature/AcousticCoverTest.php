@@ -2,10 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\MediaFile;
+use App\Models\Project;
+use App\Models\User;
 use App\Services\Media\AcousticCoverService;
 use App\Services\Rendering\ProcessRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -25,6 +29,8 @@ class AcousticCoverTest extends TestCase
     private bool $ytDlpFails = false;
 
     private string $probedDuration = '200.5';
+
+    private string $sideVolume = '-24.0';
 
     /** @var list<array<string, mixed>> */
     private array $videoStreams = [];
@@ -67,6 +73,9 @@ class AcousticCoverTest extends TestCase
                 : $this->probedDuration."\n";
 
             return ['exitCode' => 0, 'stdout' => $stdout, 'stderr' => '', 'stopped' => false];
+        }
+        if (in_array('null', $command, true)) {
+            return ['exitCode' => 0, 'stdout' => '', 'stderr' => "[Parsed_volumedetect_2] mean_volume: {$this->sideVolume} dB", 'stopped' => false];
         }
         if (end($command) === '-') {
             // Waveform read: 2 kHz unsigned 8-bit samples on stdout. Quiet first half, loud second half.
@@ -366,7 +375,194 @@ class AcousticCoverTest extends TestCase
         [, $headers] = $this->userWithToken(['role' => 'admin']);
 
         $this->cover($headers, ['keep_video' => '1'])->assertUnprocessable()
-            ->assertJsonPath('message', 'This song has no video to keep (YouTube links give audio only). Turn off “Keep video” to get an MP3.');
+            ->assertJsonPath('message', 'This song has no video to keep (YouTube links give audio only). Turn off “Keep video” to get the sound only.');
         $this->assertSame([], $this->ffmpegCalls);
+    }
+
+    private const UPLOAD = '3f0c1f0e-8a43-4c1c-9a55-0d6a3b1f2c77';
+
+    private function sendChunk(array $headers, string $body, int $offset, int $size): TestResponse
+    {
+        $query = http_build_query(['offset' => $offset, 'size' => $size, 'name' => 'My Song.mp3']);
+
+        return $this->call('PUT', '/api/audio-tools/uploads/'.self::UPLOAD."?{$query}", [], [], [],
+            $this->transformHeadersToServerVars($headers + ['Accept' => 'application/json', 'Content-Type' => 'application/octet-stream']), $body);
+    }
+
+    private function forgetUploads(): void
+    {
+        array_map('unlink', glob(storage_path('app/tmp/audio-upload-*')) ?: []);
+    }
+
+    public function test_a_song_sent_in_chunks_is_used_for_the_preview_and_the_full_version(): void
+    {
+        [$user, $headers] = $this->userWithToken(['plan' => 'pro', 'plan_expires_at' => now()->addMonth()]);
+        $song = "ID3\x03\x00\x00\x00\x00\x00\x00".str_repeat("\xFF\xFB\x90\x00".str_repeat("\x00", 413), 6);
+        $size = strlen($song);
+        try {
+            $this->sendChunk($headers, substr($song, 0, 1000), 0, $size)->assertOk()->assertJsonPath('data.complete', false);
+            // The same chunk again (its reply was lost) does not damage the file.
+            $this->sendChunk($headers, substr($song, 0, 1000), 0, $size)->assertOk();
+            $this->sendChunk($headers, substr($song, 1000), 1000, $size)->assertOk()->assertJsonPath('data.complete', true);
+
+            $stored = storage_path('app/tmp/audio-upload-'.hash('sha256', $user->id.'|'.self::UPLOAD).'.bin');
+            $this->assertSame($song, file_get_contents($stored));
+
+            $this->cover($headers, ['file' => null, 'upload_id' => self::UPLOAD, 'preview' => '1'])->assertOk();
+            $response = $this->cover($headers, ['file' => null, 'upload_id' => self::UPLOAD])->assertOk();
+            $this->assertStringContainsString('My Song (slowed-reverb).mp3', (string) $response->headers->get('Content-Disposition'));
+            $this->assertContains($stored, end($this->ffmpegCalls));
+
+            // Another user can't use it.
+            $this->app['auth']->forgetGuards();
+            [, $other] = $this->userWithToken(['role' => 'admin']);
+            $this->cover($other, ['file' => null, 'upload_id' => self::UPLOAD])->assertStatus(410);
+        } finally {
+            $this->forgetUploads();
+        }
+    }
+
+    public function test_chunked_uploads_refuse_gaps_big_files_wrong_types_and_free_users(): void
+    {
+        [, $headers] = $this->userWithToken(['role' => 'admin']);
+        try {
+            $this->sendChunk($headers, 'abc', 10, 20)->assertUnprocessable();
+            $this->sendChunk($headers, 'abc', 0, 201 * 1048576)->assertUnprocessable();
+            $this->sendChunk($headers, '<?php echo 1;', 0, 13)->assertUnprocessable();
+            $this->app['auth']->forgetGuards();
+            [, $free] = $this->userWithToken();
+            $this->sendChunk($free, 'abc', 0, 3)->assertForbidden();
+        } finally {
+            $this->forgetUploads();
+        }
+    }
+
+    public function test_it_is_released_by_default(): void
+    {
+        $this->assertTrue(config('plans.released.acoustic_cover'));
+    }
+
+    public function test_the_new_sound_settings_reach_ffmpeg(): void
+    {
+        [, $headers] = $this->userWithToken(['role' => 'admin']);
+
+        $response = $this->cover($headers, ['preset' => 'none', 'bass' => '6', 'treble' => '-4', 'fade_in' => '0', 'fade_out' => '3', 'format' => 'wav']);
+
+        $response->assertOk()->assertHeader('Content-Type', 'audio/wav');
+        $this->assertStringContainsString('My Song (edited).wav', (string) $response->headers->get('Content-Disposition'));
+        $call = implode(' ', $this->ffmpegCalls[0]);
+        foreach (['bass=g=6:f=100', 'treble=g=-4:f=6000', 'afade=t=out:st=197.5:d=3', 'pcm_s16le'] as $part) {
+            $this->assertStringContainsString($part, $call);
+        }
+        $this->assertStringNotContainsString('afade=t=in', $call);
+    }
+
+    public function test_vocals_are_only_removed_from_stereo_songs(): void
+    {
+        [, $headers] = $this->userWithToken(['role' => 'admin']);
+
+        $this->cover($headers, ['preset' => 'karaoke'])->assertOk();
+        $this->assertStringContainsString('c0=c0-c1', implode(' ', $this->ffmpegCalls[0]));
+
+        $this->sideVolume = '-91.0';
+        $this->cover($headers, ['preset' => 'karaoke'])->assertUnprocessable();
+        $this->assertCount(1, $this->ffmpegCalls);
+    }
+
+    public function test_background_music_is_mixed_under_the_voice(): void
+    {
+        [$user, $headers] = $this->userWithToken(['role' => 'admin']);
+        $music = "ID3\x03\x00\x00\x00\x00\x00\x00".str_repeat("\xFF\xFB\x90\x00".str_repeat("\x00", 413), 2);
+        try {
+            $this->sendChunk($headers, $music, 0, strlen($music))->assertOk();
+            $this->cover($headers, ['preset' => 'podcast', 'music_upload_id' => self::UPLOAD, 'music_volume' => '40'])->assertOk();
+            $call = implode(' ', $this->ffmpegCalls[0]);
+            $this->assertStringContainsString('audio-upload-'.hash('sha256', $user->id.'|'.self::UPLOAD), $call);
+            $this->assertStringContainsString('volume=0.4', $call);
+            $this->assertStringContainsString('sidechaincompress', $call);
+        } finally {
+            $this->forgetUploads();
+        }
+    }
+
+    /** @return array{0: Project, 1: MediaFile} */
+    private function captionProject(User $user, array $attributes = []): array
+    {
+        Storage::fake('local');
+        config(['captions.media_disk' => 'local']);
+        $project = Project::factory()->create(['user_id' => $user->id, ...$attributes + ['name' => 'My vlog', 'status' => Project::STATUS_READY]]);
+        Storage::disk('local')->put("media/{$project->uuid}/upload.mp4", 'original video');
+        $media = $project->mediaFiles()->create([
+            'file_path' => "media/{$project->uuid}/upload.mp4", 'file_name' => 'upload.mp4', 'original_name' => 'vlog.mp4',
+            'disk' => 'local', 'mime_type' => 'video/mp4', 'file_size' => 14, 'metadata' => ['fps' => 30],
+        ]);
+
+        return [$project, $media];
+    }
+
+    private const SOUND = ['preset' => 'slowed_reverb', 'speed' => '0.8', 'trim_silence' => '1', 'confirm_rights' => '1'];
+
+    public function test_a_caption_project_gets_a_new_sound_of_the_same_length_and_can_get_its_own_back(): void
+    {
+        [$user, $headers] = $this->userWithToken(['plan' => 'pro', 'plan_expires_at' => now()->addMonth()]);
+        [$project, $media] = $this->captionProject($user);
+        $disk = Storage::disk('local');
+
+        $this->withHeaders($headers)->postJson("/api/projects/{$project->uuid}/sound", self::SOUND)
+            ->assertOk()->assertJsonPath('data.project.sound_edited', true);
+
+        $first = $media->fresh()->file_path;
+        $this->assertNotSame($media->file_path, $first);
+        $disk->assertExists([$first, $media->file_path]);
+        $call = implode(' ', $this->ffmpegCalls[0]);
+        // Captions stay in time: no speed change, nothing cut.
+        $this->assertStringNotContainsString('asetrate', $call);
+        $this->assertStringNotContainsString('atempo', $call);
+        $this->assertStringNotContainsString('silenceremove', $call);
+        $this->assertStringContainsString('-c:v copy', $call);
+
+        // A second edit starts from the upload again and replaces the first.
+        $this->withHeaders($headers)->postJson("/api/projects/{$project->uuid}/sound", ['preset' => 'clean_voice'] + self::SOUND)->assertOk();
+        $this->assertContains($disk->path($media->file_path), $this->ffmpegCalls[1]);
+        $disk->assertMissing($first);
+        $second = $media->fresh()->file_path;
+
+        $this->withHeaders($headers)->deleteJson("/api/projects/{$project->uuid}/sound")
+            ->assertOk()->assertJsonPath('data.project.sound_edited', false);
+        $restored = $media->fresh();
+        $this->assertSame([$media->file_path, 14, ['fps' => 30]], [$restored->file_path, $restored->file_size, $restored->metadata]);
+        $disk->assertExists($media->file_path);
+        $disk->assertMissing($second);
+    }
+
+    public function test_deleting_a_project_with_an_edited_sound_removes_both_videos(): void
+    {
+        [$user, $headers] = $this->userWithToken(['plan' => 'pro', 'plan_expires_at' => now()->addMonth()]);
+        [$project] = $this->captionProject($user);
+        $this->withHeaders($headers)->postJson("/api/projects/{$project->uuid}/sound", self::SOUND)->assertOk();
+        $this->assertCount(2, Storage::disk('local')->files("media/{$project->uuid}"));
+
+        $this->withHeaders($headers)->deleteJson("/api/projects/{$project->uuid}")->assertSuccessful();
+        $this->assertSame([], Storage::disk('local')->files("media/{$project->uuid}"));
+    }
+
+    public function test_a_project_sound_cannot_be_changed_by_others_while_busy_or_on_free(): void
+    {
+        [$user, $headers] = $this->userWithToken(['plan' => 'pro', 'plan_expires_at' => now()->addMonth()]);
+        [$project, $media] = $this->captionProject($user, ['status' => Project::STATUS_TRANSCRIBING]);
+        $url = "/api/projects/{$project->uuid}/sound";
+        $this->withHeaders($headers)->postJson($url, self::SOUND)->assertStatus(409);
+
+        $project->update(['status' => Project::STATUS_READY]);
+        $this->app['auth']->forgetGuards();
+        [, $other] = $this->userWithToken(['plan' => 'pro', 'plan_expires_at' => now()->addMonth()]);
+        $this->withHeaders($other)->postJson($url, self::SOUND)->assertForbidden();
+        $this->withHeaders($other)->deleteJson($url)->assertForbidden();
+        $this->cover($other, ['file' => null, 'project_id' => $project->uuid])->assertForbidden();
+
+        $this->app['auth']->forgetGuards();
+        $user->forceFill(['plan_expires_at' => now()->subDay()])->save();
+        $this->withHeaders($headers)->postJson($url, self::SOUND)->assertForbidden();
+        $this->assertSame($media->file_path, $media->fresh()->file_path);
     }
 }

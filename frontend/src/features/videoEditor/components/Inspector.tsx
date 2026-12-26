@@ -12,6 +12,7 @@ import {
   type AnimProp, type Clip, type Crop, type FilterPresetId, type ShapeType, type TextAlign, type TextAnimation, type Transition, type TransitionType,
 } from '../model';
 import { useVideoEditorStore, type ClipPatch } from '../store';
+import { EditClipSound } from './EditClipSound';
 import { usePlan } from '../../../hooks/usePlan';
 import { loadSubjectSegmenter } from '../../../utils/subjectMask';
 import { Section, Slider } from './ui';
@@ -754,6 +755,7 @@ export function Inspector() {
               <Unlink2 size={14} aria-hidden="true" /> Detach audio
             </button>
           )}
+          <EditClipSound clipId={clip.id} />
         </Section>
       )}
 
