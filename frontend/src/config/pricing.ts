@@ -27,17 +27,19 @@ export const PRO_ANIMATIONS: ReadonlyArray<string> = ['karaoke', 'highlight', 't
 export const PRO_PRESETS: ReadonlyArray<string> = [
   'linekaraoke', 'spotlight', 'hormozi', 'wordbox', 'tiktok', 'cinema', 'youtube',
   'keystack', 'keypop', 'wordrise', 'sunsetwipe', 'cherrytilt', 'voltburst',
+  'hookposter', 'hookslam', 'hookglow', 'hookarrow', 'hookstopper', 'hookbars',
 ];
 
 /** Style effects that need Pro: style key → Pro values. Mirrors backend config/plans.php `premium_effects`. */
 export const PRO_EFFECTS = {
   emphasis: ['keyword', 'stack'],
   lineTransition: ['reveal'],
+  hook: ['poster', 'slam', 'glow', 'arrow', 'stopper', 'bars'],
 } as const satisfies Record<string, ReadonlyArray<string>>;
 
 /** Whether a style (or a per-caption override) uses anything that needs Pro to export. */
 export function usesProStyle(style: {
-  animation?: string; preset?: string; behindSubject?: boolean; emphasis?: string; lineTransition?: string;
+  animation?: string; preset?: string; behindSubject?: boolean; emphasis?: string; lineTransition?: string; hook?: string;
 } | null | undefined): boolean {
   if (!style) return false;
   return (!!style.animation && PRO_ANIMATIONS.includes(style.animation))
@@ -67,6 +69,7 @@ export const PRICING_PLANS: PricingPlan[] = [
       '4 basic caption styles',
       'MP4 export in HD (720p), plus 50 SRT / VTT / TXT exports a month',
       'Video editor with subtitles',
+      'Captions run on your own Google API key (free to create)',
       '1 GB storage',
       'WhatsApp support',
     ],
@@ -89,7 +92,7 @@ export const PRICING_PLANS: PricingPlan[] = [
       'MP4 export up to 4K, no watermark',
       'All caption styles — word-by-word highlight, karaoke, Spotlight, Hormozi, Word Box',
       'Captions behind the person — big outlined text that sits behind you',
-      'AI runs on your own Google API key, added once in your account',
+      'AI included: captions, voices and AI tools with no Google API key needed',
       'AI tools: long video to Shorts, auto-reframe, voice-over, conversations, translation, script writer, titles',
       'Audio editor: clean voice, background music, slowed + reverb, karaoke, voice changer',
       'Unlimited subtitle exports, 300 AI requests a day',

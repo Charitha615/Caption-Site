@@ -205,6 +205,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" $API/uploads/$U/complete
 |---|---|---|
 | POST | `/video-editor/ai/transcribe` | Multipart `audio` (WAV part), `language`, `part`, `lead_in` → `{lines}` (auto subtitles; free) |
 | POST | `/video-editor/ai/text` | `{task: translate\|script\|titles\|highlights\|singlish, …}` → `{lines}` or `{moments}`. All but `singlish` need Pro (`402`) |
+| POST | `/video-editor/ai/auto-style` | Pro. `{lines: [{start, end, text}], frames?: [{time, image}]}` (`image`: base64 JPEG, at most 8, not stored) → `{mood, accent, background, place, frame_places, lines: [{role: hook\|detail\|normal, key_word}]}`. Used by the video editor and Caption Studio; counts one AI request per 150 lines |
 | GET | `/video-editor/ai/voices` | Voice list for voice-over |
 | POST | `/video-editor/ai/speech` | `{text, voice, style?}` → audio (Pro) |
 | POST | `/video-editor/import-link` | `{url, confirm_rights: true}` → the video file (size limited by plan) |
@@ -262,6 +263,9 @@ Payment: `uuid, plan, period, amount, currency, reference (SS-XXXXXX), status (p
 | POST | `/admin/users/{uuid}/sign-out` | Ends every session |
 | DELETE | `/admin/users/{uuid}/projects` | Deletes all their caption projects |
 | GET | `/admin/signups?days=7\|30\|90\|0` | Totals and sign-ups by source/medium/campaign (with campaign-link names) |
+| GET | `/tutorials` | Learn page videos (admins also get hidden ones) |
+| POST | `/admin/tutorials` | Add a video `{title, category, youtube_url, description?, sort_order?, is_published?}` |
+| PUT / DELETE | `/admin/tutorials/{uuid}` | Update / delete |
 | GET / POST | `/admin/marketing-links` | Campaign links with sign-ups and Pro conversions / create `{name, source, medium?, campaign?, path?, notes?}` |
 | PUT / DELETE | `/admin/marketing-links/{uuid}` | Update / delete |
 | GET | `/admin/messages` | Sent messages and `reach[audience][in_app\|email\|whatsapp]` |

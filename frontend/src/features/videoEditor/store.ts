@@ -227,6 +227,8 @@ export interface VideoEditorState extends Snapshot {
   styleSubtitles: (style: StylePatch, trackId?: string, mergeKey?: string) => void;
   /** Restyles some subtitle lines only (see `styleSubtitles` for `mergeKey`). */
   styleLines: (ids: string[], style: StylePatch, mergeKey?: string) => void;
+  /** Gives each subtitle line its own style and key word, in one undo step (auto-style). False when none of them exist any more. */
+  styleEachLine: (lines: { id: string; style: Partial<TextStyle>; keyWord: Clip['keyWord'] }[]) => boolean;
   /** A new empty-ish subtitle line at `at` on a subtitles track, in the gap there (styled like its lines). Returns its id. */
   addSubtitleLine: (trackId: string, at: number, text?: string) => string | null;
   /** Splits a subtitle line at `at`, sharing its text (and word timings) between the two parts. */
@@ -986,6 +988,19 @@ export const useVideoEditorStore = create<VideoEditorState>()((rawSet, get) => {
       if (!get().clips.some((c) => wanted.has(c.id))) return;
       recordMerged(mergeKey ? `lines:${lineIds.join(',')}:${mergeKey}` : undefined);
       set((s) => ({ clips: s.clips.map((c) => (wanted.has(c.id) && c.style ? { ...c, style: restyle(c.style, style) } : c)) }));
+    },
+
+    styleEachLine: (styled) => {
+      const byId = new Map(styled.map((l) => [l.id, l]));
+      if (!get().clips.some((c) => byId.has(c.id) && c.style)) return false;
+      recordMerged();
+      set((s) => ({
+        clips: s.clips.map((c) => {
+          const line = byId.get(c.id);
+          return line && c.style ? { ...c, style: { ...c.style, ...line.style }, keyWord: line.keyWord } : c;
+        }),
+      }));
+      return true;
     },
 
     addSubtitleLine: (trackId, at, text = 'New line') => {

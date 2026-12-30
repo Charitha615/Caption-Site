@@ -71,6 +71,60 @@ final class TrueTypeMetrics
         }
     }
 
+    /**
+     * Advance widths in em per code point (from `cmap` + `hmtx`), for measuring text without shaping.
+     * Combining signs that have no width of their own count as 0.
+     *
+     * @return array<int, float>|null
+     */
+    public static function advances(string $path): ?array
+    {
+        $data = @file_get_contents($path);
+        if ($data === false || strlen($data) < 12) {
+            return null;
+        }
+        $tables = [];
+        $u16 = fn (int $at) => strlen($data) >= $at + 2 ? unpack('n', $data, $at)[1] : 0;
+        $u32 = fn (int $at) => strlen($data) >= $at + 4 ? unpack('N', $data, $at)[1] : 0;
+        for ($i = 0, $n = min(512, $u16(4)); $i < $n; $i++) {
+            $tables[substr($data, 12 + $i * 16, 4)] = $u32(12 + $i * 16 + 8);
+        }
+        if (! isset($tables['head'], $tables['hhea'], $tables['hmtx'], $tables['cmap'])) {
+            return null;
+        }
+        $upem = $u16($tables['head'] + 18) ?: 1000;
+        $metrics = max(1, $u16($tables['hhea'] + 34));
+        $width = fn (int $glyph) => $u16($tables['hmtx'] + 4 * min($glyph, $metrics - 1)) / $upem;
+
+        $out = [];
+        for ($i = 0, $n = $u16($tables['cmap'] + 2); $i < $n; $i++) {
+            $sub = $tables['cmap'] + $u32($tables['cmap'] + 4 + $i * 8 + 4);
+            // Format 4 (segments) covers everything captions use: Latin, punctuation and Sinhala.
+            if ($u16($sub) !== 4) {
+                continue;
+            }
+            $segX2 = $u16($sub + 6);
+            for ($s = 0; $s < $segX2; $s += 2) {
+                $endCode = $u16($sub + 14 + $s);
+                $startCode = $u16($sub + 16 + $segX2 + $s);
+                $delta = $u16($sub + 16 + 2 * $segX2 + $s);
+                $rangeAt = $sub + 16 + 3 * $segX2 + $s;
+                $range = $u16($rangeAt);
+                for ($c = $startCode; $c <= $endCode && $c < 0xFFFF; $c++) {
+                    $glyph = $range === 0 ? ($c + $delta) & 0xFFFF : $u16($rangeAt + $range + 2 * ($c - $startCode));
+                    if ($range !== 0 && $glyph !== 0) {
+                        $glyph = ($glyph + $delta) & 0xFFFF;
+                    }
+                    if ($glyph !== 0) {
+                        $out[$c] ??= $width($glyph);
+                    }
+                }
+            }
+        }
+
+        return $out === [] ? null : $out;
+    }
+
     /** Name IDs 1, 2 and 16 (Windows Unicode preferred, Mac Roman fallback). */
     protected static function names($fh, int $offset): array
     {

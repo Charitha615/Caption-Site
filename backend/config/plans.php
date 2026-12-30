@@ -44,6 +44,7 @@ return [
     /** Style effects that need `premium_styles`: style key => the values that are Pro (mirrored by frontend PRO_EFFECTS). */
     'premium_effects' => [
         'emphasis' => ['keyword', 'stack'],
+        'hook' => ['poster', 'slam', 'glow', 'arrow', 'stopper', 'bars'],
         'lineTransition' => ['reveal'],
     ],
 
@@ -51,7 +52,7 @@ return [
      * Built-in presets (keys in resources/captions/presets.json) that need `premium_styles` even
      * without a highlight animation. Free keeps 4 basic styles: Bold, Modern, Minimal, Classic.
      */
-    'premium_presets' => ['linekaraoke', 'spotlight', 'hormozi', 'wordbox', 'tiktok', 'cinema', 'youtube', 'keystack', 'keypop', 'wordrise', 'sunsetwipe', 'cherrytilt', 'voltburst'],
+    'premium_presets' => ['linekaraoke', 'spotlight', 'hormozi', 'wordbox', 'tiktok', 'cinema', 'youtube', 'keystack', 'keypop', 'wordrise', 'sunsetwipe', 'cherrytilt', 'voltburst', 'hookposter', 'hookslam', 'hookglow', 'hookarrow', 'hookstopper', 'hookbars'],
 
     /**
      * Starting caption style of new projects on plans without `premium_styles` (a key in

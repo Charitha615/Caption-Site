@@ -41,6 +41,12 @@ export type LineTransition = 'none' | 'cascade' | 'reveal';
 /** Key word: the caption's main word drawn bigger in its own colour; 'stack' puts it on a line of its own. */
 export type Emphasis = 'none' | 'keyword' | 'stack';
 
+/**
+ * Hook layout: words stacked like a poster (big words, tilted boxes, circles, underlines), each row
+ * appearing as it is spoken. The recipes are in hooks.json; it replaces animation, line in/out and key word.
+ */
+export type HookLayoutKey = 'none' | 'poster' | 'slam' | 'glow' | 'arrow' | 'stopper' | 'bars';
+
 export type CanvasAspect = 'source' | '16:9' | '9:16' | '1:1' | '4:5';
 
 export interface CaptionWord {
@@ -117,6 +123,9 @@ export interface CaptionStyle {
   emphasisColor: string;
   /** Size of the key word in % (100–250). */
   emphasisScale: number;
+
+  /** Pro: poster-like word layout. Missing in styles saved before it existed (= 'none'). */
+  hook?: HookLayoutKey;
 }
 
 export type CaptionStyleOverride = Partial<CaptionStyle>;

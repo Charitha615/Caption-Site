@@ -147,6 +147,7 @@ export function proFeaturesOf(style: TextStyle | undefined): string[] {
     if (look.emphasis === 'keyword') out.push('Bigger key word');
     if (look.emphasis === 'stack') out.push('Stacked key word');
     if (look.lineTransition === 'reveal') out.push('Word reveal');
+    if (look.hook && look.hook !== 'none') out.push('Hook layout');
   } else if (style.captionMode === 'karaoke') {
     out.push('Karaoke');
   }
@@ -167,6 +168,7 @@ export function withoutPro(style: TextStyle): TextStyle {
     if (usesProStyle({ animation: look.animation })) look.animation = 'fade';
     if (look.emphasis !== 'none') look.emphasis = 'none';
     if (look.lineTransition === 'reveal') look.lineTransition = 'cascade';
+    if (look.hook && look.hook !== 'none') look.hook = 'none';
     next.look = look;
   }
   return next;

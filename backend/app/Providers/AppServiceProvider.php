@@ -43,6 +43,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manage-payments', fn (User $user) => $user->isAdmin());
         Gate::define('manage-users', fn (User $user) => $user->isAdmin());
         Gate::define('manage-issues', fn (User $user) => $user->isAdmin());
+        Gate::define('manage-tutorials', fn (User $user) => $user->isAdmin());
         Gate::define('use-acoustic-cover', fn (User $user) => $user->canUseAcousticCover());
 
         // Signed media/download URLs must be generated with the public HTTPS scheme behind a proxy.
@@ -106,6 +107,16 @@ class AppServiceProvider extends ServiceProvider
         ]);
         RateLimiter::for('exports', fn (Request $request) => Limit::perMinute(20)->by($byUser($request)));
         RateLimiter::for('media', fn (Request $request) => Limit::perMinute(600)->by($request->ip()));
+        // Paid by the platform's Gemini key and open to visitors, so it is also capped for the whole site.
+        RateLimiter::for('support-chat', function (Request $request) {
+            $who = ($user = $request->user('sanctum')) ? 'user-'.$user->id : 'ip-'.$request->ip();
+
+            return [
+                Limit::perMinute((int) config('support.chat.per_minute'))->by('minute|'.$who),
+                Limit::perDay((int) config('support.chat.per_day'))->by('day|'.$who),
+                Limit::perDay((int) config('support.chat.site_per_day'))->by('site'),
+            ];
+        });
         RateLimiter::for('issue-reports', fn (Request $request) => Limit::perHour((int) config('support.reports_per_hour', 10))->by((string) $request->user()?->id));
     }
 }

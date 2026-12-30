@@ -13,6 +13,7 @@ import {
   ArrowUpRight,
   X,
   Gauge,
+  GraduationCap,
   MessageSquareHeart,
   Crown,
   Banknote,
@@ -93,6 +94,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
             <span>Audio editor</span>
           </NavLink>
         )}
+        <NavLink to="/learn" className={linkClass}>
+          <GraduationCap size={18} aria-hidden="true" />
+          <span>Learn</span>
+        </NavLink>
         <NavLink to="/settings" className={linkClass}>
           <Settings size={18} aria-hidden="true" />
           <span>Settings</span>

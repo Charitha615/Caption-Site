@@ -89,7 +89,7 @@ export const VideoStage = memo(function VideoStage() {
             <div className="ed-safe-title" />
           </div>
         )}
-        <CaptionOverlay scale={scale} />
+        <CaptionOverlay scale={scale} frameWidth={frame.width} />
         <SubjectOverlay video={videoEl} width={frame.width} height={frame.height} />
         {isBuffering && !mediaError && (
           <div className="ed-stage-status"><Loader2 className="ed-spin" size={22} /></div>

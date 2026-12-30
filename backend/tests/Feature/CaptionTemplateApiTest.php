@@ -29,7 +29,7 @@ class CaptionTemplateApiTest extends TestCase
         $res = $this->as($me)->getJson('/api/caption-templates')->assertOk();
         $names = array_column($res->json('data.templates'), 'name');
 
-        $this->assertSame(['Line Karaoke', 'Spotlight', 'Hormozi Style', 'Word Box', 'Modern', 'Bold', 'Minimal', 'Cinema', 'YouTube', 'TikTok', 'Classic', 'Neon Glow', 'Ember Glow', 'Gold Glow', 'Night Pill', 'Lemon Block', 'Key Stack', 'Key Pop', 'Cyan Rise', 'Sunset Wipe', 'Cherry Tilt', 'Volt Burst', 'Mine'], $names);
+        $this->assertSame(['Line Karaoke', 'Spotlight', 'Hormozi Style', 'Word Box', 'Modern', 'Bold', 'Minimal', 'Cinema', 'YouTube', 'TikTok', 'Classic', 'Neon Glow', 'Ember Glow', 'Gold Glow', 'Night Pill', 'Lemon Block', 'Key Stack', 'Key Pop', 'Cyan Rise', 'Sunset Wipe', 'Cherry Tilt', 'Volt Burst', 'Hook Poster', 'Hook Slam', 'Hook Glow', 'Hook Arrow', 'Hook Stopper', 'Hook Bars', 'Mine'], $names);
         $this->assertSame('#FFD400', $res->json('data.templates.1.style.highlightColor'));
         $this->assertSame('karaoke', $res->json('data.templates.1.style.animation'));
         $this->assertSame(68, $res->json('data.templates.5.style.fontSize'));

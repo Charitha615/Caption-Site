@@ -14,6 +14,7 @@ import { loadSubjectSegmenter } from '../../../../utils/subjectMask';
 import type { CaptionStyle } from '../../model/types';
 import { Segmented } from '../controls';
 import { CaptionBox } from '../player/CaptionBox';
+import { AutoStyleCard } from './AutoStyleCard';
 
 /** The look "behind the person" switches on: big, heavy, outlined and bright, placed around head height. */
 const BEHIND_LOOK: Partial<CaptionStyle> = {
@@ -36,7 +37,7 @@ const BEHIND_LOOK: Partial<CaptionStyle> = {
  * A stacked key word makes three lines with one big one, so those are drawn smaller to fit the card.
  */
 const previewScale = (style: CaptionStyle) =>
-  Math.min(0.3, 15 / Math.max(1, style.fontSize)) * (style.emphasis === 'stack' ? 0.7 : 1);
+  Math.min(0.3, 15 / Math.max(1, style.fontSize)) * (style.hook && style.hook !== 'none' ? 0.62 : style.emphasis === 'stack' ? 0.7 : 1);
 
 const PresetCard = memo(function PresetCard({
   label,
@@ -121,6 +122,7 @@ export const StylesPanel = memo(function StylesPanel() {
 
   return (
     <div className="ed-panel-scroll">
+      <AutoStyleCard />
       <div className="ed-inspector-block">
         <span className="ed-field-label">Apply presets to</span>
         <Segmented

@@ -49,6 +49,7 @@ export const DEFAULT_STYLE: CaptionStyle = {
   emphasis: 'none',
   emphasisColor: '#B6FF3B',
   emphasisScale: 160,
+  hook: 'none',
 };
 
 /** Only the "look" of a preset — never touches position, so applying a preset keeps the user's layout. */

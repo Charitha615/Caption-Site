@@ -33,8 +33,24 @@ export interface AdminIssueList {
   meta: { current_page: number; last_page: number; total: number };
 }
 
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+/** Keep in step with the server's support.chat limits. */
+export const CHAT_MAX_MESSAGES = 16;
+export const CHAT_MAX_CHARACTERS = 1000;
+
 /** "Report a problem": users' reports, and the admin ticket list. */
 export const supportService = {
+  /** Support chat: sends the conversation so far (ending with the user's question) and returns the answer. */
+  async chat(messages: ChatMessage[]): Promise<string> {
+    const recent = messages.slice(-CHAT_MAX_MESSAGES).map(({ role, text }) => ({ role, text: text.slice(0, 4000) }));
+    const res = await apiClient.post<ApiResponse<{ reply: string }>>('/support/chat', { messages: recent }, { silent: true, timeout: 60_000 });
+    return res.data.data.reply;
+  },
+
   async report(issue: NewIssue, onProgress?: (fraction: number) => void): Promise<IssueReport> {
     const form = new FormData();
     form.append('source', issue.source);

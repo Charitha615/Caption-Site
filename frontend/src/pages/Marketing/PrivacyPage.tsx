@@ -2,7 +2,7 @@ import { BRAND } from '../../config/brand';
 import { MarketingFooter, MarketingHeader } from './MarketingChrome';
 
 /** When the policy text last changed (YYYY-MM-DD). Update it whenever you edit the text below. */
-export const PRIVACY_UPDATED = '2026-11-27';
+export const PRIVACY_UPDATED = '2026-12-26';
 
 const updatedLabel = new Date(`${PRIVACY_UPDATED}T00:00:00Z`).toLocaleDateString('en-GB', {
   day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
@@ -68,7 +68,7 @@ export function PrivacyPage() {
             <section className="mk-section">
               <h2 className="mk-h2">Services that process your data</h2>
               <ul className="mk-list">
-                <li><strong>Google Gemini:</strong> the audio of your videos is sent to Google’s Gemini API to produce the transcript and captions.</li>
+                <li><strong>Google Gemini:</strong> the audio of your videos is sent to Google’s Gemini API to produce the transcript and captions. When you press Auto-style, the caption text and up to eight small still pictures of your video are sent to Gemini to choose the styles; we do not store those pictures. Messages you write in the support chat are also sent to Gemini, so our AI assistant can answer. If you are signed in, it also receives a summary of your account to find what is wrong: your plan, usage, API key status (never the key itself), latest payment request status, and the names, status and errors of your recent projects and exports. We do not store the chat on our servers.</li>
                 <li><strong>Hosting providers:</strong> our servers and storage, where your account and files are kept.</li>
                 <li><strong>Google Identity Services:</strong> only if you sign in with Google.</li>
               </ul>

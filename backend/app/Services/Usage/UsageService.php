@@ -435,6 +435,9 @@ class UsageService
         if (array_intersect($animations, config('plans.premium_animations'))) {
             throw new UsageLimitExceededException('Word-by-word highlight styles (Spotlight, Hormozi, Word Box, TikTok) are part of Pro. Pick another style, or upgrade to Pro.', 'premium_styles');
         }
+        if (array_filter($effects, fn ($e) => str_starts_with($e, 'hook:'))) {
+            throw new UsageLimitExceededException('Hook captions (words stacked like a poster) are part of Pro. Pick another style, or upgrade to Pro.', 'premium_styles');
+        }
         if (array_filter($effects, fn ($e) => str_starts_with($e, 'emphasis:'))) {
             throw new UsageLimitExceededException('Big key words are part of Pro. Turn off "Key word" in Styles, or upgrade to Pro.', 'premium_styles');
         }

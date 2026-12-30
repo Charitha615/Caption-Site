@@ -8,6 +8,7 @@ import { cascadeOpacity, cascadeWindows, revealWindows, type CascadeWindow } fro
 import { withOpacity } from '../editor/utils/captionStyle';
 import { keywordIndex } from '../editor/utils/keyword';
 import { splitGraphemes } from '../editor/utils/unicode';
+import { hookLayout, hookProgress, measureEm, polygonPath, HOOK_BASELINE } from '../editor/utils/hook';
 import type { Clip, SubtitleLook, TextStyle, Transform } from './model';
 import { anchorOf } from './subtitleLook';
 
@@ -77,6 +78,7 @@ export function drawLookText(
   const text = look.textTransform === 'uppercase' ? raw.toUpperCase() : raw;
   const tokens = tokensOf(text);
   if (tokens.length === 0) return null;
+  if (look.hook && look.hook !== 'none') return drawHook(ctx, clip, style, look, tf, t - clip.start, w, h, px, wordTimes(clip, tokens).map((wt, i) => ({ ...wt, text: tokens[i]!.text })));
   const local = t - clip.start;
   const words = tokens.map((tk) => tk.text);
 
@@ -283,6 +285,102 @@ export function drawLookText(
   });
 
   if (spacing) (ctx as SpacingContext).letterSpacing = '0px';
+  ctx.restore();
+  return { cx, cy, left, top, right: left + boxW, bottom: top + boxH };
+}
+
+/** A hook layout (words stacked like a poster), the same drawing as the studio's HookCaption. */
+function drawHook(
+  ctx: CanvasRenderingContext2D, clip: Clip, style: TextStyle, look: SubtitleLook, tf: Transform, local: number,
+  w: number, h: number, px: number, words: Array<{ text: string; start: number; end: number }>,
+): LookBox | null {
+  const layout = hookLayout(words, 0, clip.duration, { ...look, fontSize: style.fontSize, textAlign: style.align ?? 'center' }, ((look.maxWidth / 100) * w) / px, measureEm(look));
+  if (!layout) return null;
+  const boxW = layout.width * px;
+  const boxH = layout.height * px;
+  const anchor = anchorOf(style);
+  const [row, col] = anchor === 'center' ? ['mid', 'center'] : anchor.split('-');
+  const left = col === 'left' ? 0 : col === 'right' ? -boxW : -boxW / 2;
+  const top = row === 'top' ? 0 : row === 'bottom' ? -boxH : -boxH / 2;
+  const cx = (style.x ?? 0.5) * w + (tf.x * w) / 2;
+  const cy = style.y * h + (tf.y * h) / 2;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (tf.rotation) ctx.rotate((tf.rotation * Math.PI) / 180);
+  if (tf.scale !== 1) ctx.scale(tf.scale, tf.scale);
+  ctx.translate(left + boxW / 2, top);
+  ctx.scale(px, px); // from here on: 1080p reference units, x = 0 in the middle, y = 0 at the top
+  const baseAlpha = ctx.globalAlpha;
+  // Canvas shadows ignore the transform, so they are sized in real pixels.
+  const real = px * tf.scale;
+  const noShadow = () => { ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0; };
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.lineJoin = 'round';
+  if ('letterSpacing' in ctx) (ctx as SpacingContext).letterSpacing = '0px';
+  for (const r of layout.rows) {
+    const p = hookProgress(r, layout, local);
+    if (p.opacity <= 0) continue;
+    ctx.save();
+    ctx.globalAlpha = baseAlpha * p.opacity;
+    if (r.box && p.wipe < 1) {
+      ctx.beginPath();
+      ctx.rect(r.left, r.top, (r.right - r.left) * p.wipe, r.bottom - r.top);
+      ctx.clip();
+    }
+    ctx.translate(r.cx, r.cy);
+    ctx.rotate((r.rot * Math.PI) / 180);
+    if (r.box) {
+      ctx.fillStyle = r.box.color;
+      ctx.beginPath();
+      ctx.roundRect(-r.w / 2, -r.h / 2, r.w, r.h, r.box.radius);
+      ctx.fill();
+    }
+    ctx.font = fontOf(look, r.size);
+    for (const l of r.lines) {
+      ctx.save();
+      ctx.translate(0, l.dy);
+      ctx.scale(p.scale, p.scale);
+      const y = r.size * HOOK_BASELINE;
+      if (!r.box) {
+        if (r.glow) {
+          ctx.shadowColor = r.color;
+          ctx.shadowBlur = r.glow * real;
+          ctx.fillStyle = r.color;
+          ctx.fillText(l.text, 0, y);
+        }
+        if (look.shadowOpacity > 0) {
+          ctx.shadowColor = withOpacity(look.shadowColor, look.shadowOpacity);
+          ctx.shadowBlur = look.shadowBlur * real;
+          ctx.shadowOffsetX = look.shadowOffsetX * real;
+          ctx.shadowOffsetY = look.shadowOffsetY * real;
+        }
+        if (look.outlineWidth > 0) {
+          ctx.strokeStyle = look.outlineColor;
+          ctx.lineWidth = look.outlineWidth * 2;
+          ctx.strokeText(l.text, 0, y);
+          noShadow();
+        }
+      }
+      ctx.fillStyle = r.color;
+      ctx.fillText(l.text, 0, y);
+      noShadow();
+      ctx.restore();
+    }
+    ctx.restore();
+    if (r.decor && p.decor > 0) {
+      const d = r.decor;
+      ctx.save();
+      ctx.globalAlpha = baseAlpha * p.opacity;
+      ctx.beginPath();
+      ctx.rect(d.left, d.top, (d.right - d.left) * p.decor, d.bottom - d.top);
+      ctx.clip();
+      ctx.fillStyle = d.color;
+      for (const poly of d.polygons) ctx.fill(new Path2D(polygonPath(poly)));
+      ctx.restore();
+    }
+  }
   ctx.restore();
   return { cx, cy, left, top, right: left + boxW, bottom: top + boxH };
 }

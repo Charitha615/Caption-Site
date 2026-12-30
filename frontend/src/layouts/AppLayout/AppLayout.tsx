@@ -18,6 +18,7 @@ const TITLES: Array<[RegExp, string]> = [
   [/^\/profile/, 'Account'],
   [/^\/notifications/, 'Notifications'],
   [/^\/billing/, 'Plans & billing'],
+  [/^\/learn/, 'Learn'],
   [/^\/support/, 'Help'],
   [/^\/video-editor/, 'Video editor'],
   [/^\/audio-tools/, 'Audio editor'],

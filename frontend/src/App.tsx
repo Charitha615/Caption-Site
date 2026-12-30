@@ -52,6 +52,7 @@ const AdminUsersPage = named(() => import('./pages/Admin/AdminUsersPage'), 'Admi
 const AdminNotificationsPage = named(() => import('./pages/Admin/AdminNotificationsPage'), 'AdminNotificationsPage');
 const AdminIssuesPage = named(() => import('./pages/Admin/AdminIssuesPage'), 'AdminIssuesPage');
 const SupportPage = named(() => import('./pages/Support/SupportPage'), 'SupportPage');
+const LearnPage = named(() => import('./pages/Learn/LearnPage'), 'LearnPage');
 const NotificationsPage = named(() => import('./pages/Notifications/NotificationsPage'), 'NotificationsPage');
 const AcousticCoverPage = named(() => import('./pages/AudioTools/AcousticCoverPage'), 'AcousticCoverPage');
 const BillingPage = named(() => import('./pages/Billing/BillingPage'), 'BillingPage');
@@ -74,6 +75,8 @@ export function preloadPublicPage(pathname: string): Promise<void> {
   if (CONTENT_PATHS.includes(path)) return ContentPage.preload();
   return Promise.resolve();
 }
+
+const SupportChat = named(() => import('./features/support/SupportChat'), 'SupportChat');
 
 const PageFallback = () => <LoadingState label="Loading…" />;
 
@@ -120,6 +123,7 @@ const RoutedApp: React.FC = () => {
               <Route path="/admin/users" element={<AdminUsersPage />} />
               <Route path="/admin/notifications" element={<AdminNotificationsPage />} />
               <Route path="/notifications" element={<NotificationsPage />} />
+              <Route path="/learn" element={<LearnPage />} />
               <Route path="/support" element={<SupportPage />} />
               <Route path="/admin/issues" element={<AdminIssuesPage />} />
               <Route path="/billing" element={<BillingPage />} />
@@ -173,6 +177,9 @@ export const App: React.FC = () => {
       <ToastContainer />
       {/* Video editor jobs that keep running on other pages. */}
       <EditorTasksPill />
+      <ErrorBoundary fallback={null}>
+        <Suspense fallback={null}><SupportChat /></Suspense>
+      </ErrorBoundary>
     </BrowserRouter>
   );
 };

@@ -141,6 +141,9 @@ class AssCaptionRenderer
 
     protected function captionEvents(string $text, float $start, float $end, ?array $words, array $s, int $w, int $h, float $scale, ?float $visibleUntil = null): array
     {
+        if (($s['hook'] ?? 'none') !== 'none') {
+            return $this->hookEvents($text, $start, $end, $words, $s, $w, $h, $scale, $visibleUntil ?? $end);
+        }
         $fontPx = $s['fontSize'] * $scale;
         $padX = $s['padding'] * $scale;
         $padY = $s['padding'] * 0.6 * $scale;
@@ -255,6 +258,118 @@ class AssCaptionRenderer
         }
 
         return array_values(array_filter($events, fn (string $e) => $e !== ''));
+    }
+
+    /**
+     * A hook layout (words stacked like a poster): every row is placed on its own. Boxes, circles
+     * and underlines are vector drawings, so they match the preview's shapes, tilt and wipe.
+     *
+     * @return list<string>
+     */
+    protected function hookEvents(string $text, float $start, float $end, ?array $words, array $s, int $w, int $h, float $scale, float $until): array
+    {
+        $timings = $this->wordTimings($text, $start, $end, $words);
+        $spoken = array_map(fn ($token, $t) => ['text' => $token, 'start' => $t['start']], $this->tokens($text), $timings);
+        $layout = HookLayout::build($spoken, $start, $end, $s, $s['maxWidth'] / 100 * $w / $scale, fn (string $t) => $this->textWidth($t, $s));
+        if ($layout === null) {
+            return [];
+        }
+
+        // The block's top middle on the video; from there everything is in reference units.
+        [$vertical, $horizontal] = $this->anchorParts($s['alignMatrix']);
+        $ox = $s['positionX'] / 100 * $w + match ($horizontal) {
+            'left' => 1, 'right' => -1, default => 0
+        } * $layout['width'] / 2 * $scale;
+        $oy = $s['positionY'] / 100 * $h - match ($vertical) {
+            'top' => 0, 'bottom' => 1, default => 0.5
+        } * $layout['height'] * $scale;
+        $shape = fn (array $polygons) => implode(' ', array_map(fn ($points) => 'm '.implode(' l ', array_map(
+            // \p4: coordinates in 1/8 px.
+            fn ($p) => round(($ox + $p[0] * $scale) * 8).' '.round(($oy + $p[1] * $scale) * 8), $points)), $polygons));
+
+        $events = [];
+        // `$from` is when the piece appears; everything fades out together at the caption's end.
+        $add = function (int $layer, float $from, int $fadeIn, string $tags, string $body) use (&$events, $end, $until) {
+            $to = min($end, $until);
+            if ((int) round($to * 100) <= (int) round($from * 100)) {
+                return;
+            }
+            $ms = (int) round(($end - $from) * 1000);
+            $fade = sprintf('\fade(%d,0,255,0,%d,%d,%d)', $fadeIn > 0 ? 255 : 0, $fadeIn, max($fadeIn, $ms - (int) (HookLayout::OUT * 1000)), $ms);
+            $events[] = sprintf('Dialogue: %d,%s,%s,Text,,0000,0000,0000,,{%s%s}%s', $layer, $this->time($from), $this->time($to), $tags, $fade, $body);
+        };
+        $wipe = fn (float $left, float $right, float $seconds) => sprintf(
+            '\clip(%1$d,0,%1$d,%3$d)\t(0,%4$d,\clip(%1$d,0,%2$d,%3$d))',
+            floor($ox + $left * $scale), ceil($ox + $right * $scale), $h, round($seconds * 1000),
+        );
+        $drawing = fn (string $color) => sprintf('\an7\pos(0,0)\1c%s\bord0\shad0\p4', $this->color($color));
+
+        $in = (int) round(HookLayout::ROW_IN * 1000);
+        foreach ($layout['rows'] as $i => $r) {
+            // Later rows lie on top (a sticker overlaps the word above it).
+            $layer = 2 + $i * 3;
+            $boxed = $r['box'] !== null;
+            $clip = $boxed ? $wipe($r['left'], $r['right'], HookLayout::ROW_IN) : '';
+            if ($boxed) {
+                $add($layer, $r['start'], 0, $drawing($r['box']['color']).$clip, $shape([HookLayout::box($r)]));
+            }
+            foreach ($r['lines'] as $line) {
+                $runs = $this->scriptRuns($line['text']);
+                $body = $this->markup($runs, ['fontSize' => $r['size']] + $s, $scale);
+                $dy = $line['dy'] + $this->baselineShift($runs, $s) * $r['size'];
+                $place = function (float $dx, float $down) use ($r, $dy, $ox, $oy, $scale, $boxed, $in, $clip) {
+                    [$x, $y] = HookLayout::turn($r, 0, $dy);
+
+                    return sprintf('\an5\q2\pos(%s,%s)\frz%s\shad0', $this->num($ox + ($x + $dx) * $scale), $this->num($oy + ($y + $down) * $scale), $this->num(0 - $r['rot']))
+                        .($boxed ? $clip : sprintf('\fscx125\fscy125\t(0,%d,0.5,\fscx100\fscy100)', $in));
+                };
+                $stroke = $boxed ? 0 : $s['outlineWidth'] * $scale;
+                if (! $boxed) {
+                    $blurred = fn (string $color, float $opacity, float $blur) => sprintf('\1c%1$s\3c%1$s\1a%2$s\3a%2$s\bord%3$s\blur%4$s', $this->color($color), $this->alpha($opacity), $this->num($stroke), $this->num($blur * $scale / 2));
+                    if ($r['glow'] > 0) {
+                        $add($layer, $r['start'], $in, $place(0, 0).$blurred($r['color'], 100, $r['glow']), $body);
+                    }
+                    if ($s['shadowOpacity'] > 0) {
+                        $add($layer, $r['start'], $in, $place($s['shadowOffsetX'], $s['shadowOffsetY']).$blurred($s['shadowColor'], $s['shadowOpacity'], $s['shadowBlur']), $body);
+                    }
+                }
+                $add($layer + 1, $r['start'], $boxed ? 0 : $in, $place(0, 0).sprintf('\1c%s\3c%s\bord%s', $this->color($r['color']), $this->color($s['outlineColor']), $this->num($stroke)), $body);
+            }
+            if ($r['decor'] !== null) {
+                $d = $r['decor'];
+                $add($layer + 2, $r['start'] + HookLayout::DECOR_DELAY, 0, $drawing($d['color']).$wipe($d['left'], $d['right'], HookLayout::DECOR_IN), $shape($d['polygons']));
+            }
+        }
+
+        return $events;
+    }
+
+    /** A text's width in font sizes (em), each script in its own font. */
+    protected function textWidth(string $text, array $s): float
+    {
+        $sum = 0.0;
+        foreach ($this->scriptRuns($text) as $run) {
+            $family = $this->fonts->family($run['script'] === 'sinhala' ? $s['fontFamily'] : $s['englishFontFamily'], $run['script']);
+            $sum += $this->fonts->runWidth($family, (int) $s['fontWeight'], $s['fontStyle'] === 'italic', $run['text']);
+        }
+
+        return $sum;
+    }
+
+    /**
+     * How far below a line's middle \an5 text must be placed (em) so its baseline lands on
+     * HookLayout::BASELINE: libass centres the line box, whose ascent and descent depend on the fonts.
+     */
+    protected function baselineShift(array $runs, array $s): float
+    {
+        $ascent = $descent = 0.0;
+        foreach ($runs as $run) {
+            [$a, $d] = $this->fonts->verticalMetrics($this->fonts->family($run['script'] === 'sinhala' ? $s['fontFamily'] : $s['englishFontFamily'], $run['script']));
+            $ascent = max($ascent, $a);
+            $descent = max($descent, $d);
+        }
+
+        return HookLayout::BASELINE - ($ascent - $descent) / 2;
     }
 
     /** One event line, or '' when it falls after the caption is cut off. */

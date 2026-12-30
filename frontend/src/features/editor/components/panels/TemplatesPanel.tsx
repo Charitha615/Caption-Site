@@ -32,7 +32,7 @@ export const TemplatesPanel = memo(function TemplatesPanel() {
             key={a.id}
             type="button"
             className={`ed-template ${style.animation === a.id ? 'is-selected' : ''}`}
-            onClick={() => apply({ animation: a.id })}
+            onClick={() => apply({ animation: a.id, hook: 'none' })}
             aria-pressed={style.animation === a.id}
           >
             <span className="ed-template-demo" data-anim={a.id} aria-hidden>

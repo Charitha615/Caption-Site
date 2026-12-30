@@ -5,6 +5,7 @@ import type { CaptionAnimation, CaptionSegment, CaptionStyle } from '../../model
 import { captionBoxStyle } from '../../utils/captionStyle';
 import { splitGraphemes, tokenizeWords } from '../../utils/unicode';
 import { cascadeOpacity, cascadeWindows, revealWindows, type CascadeWindow } from '../../utils/cascade';
+import { HookCaption } from './HookCaption';
 import { keyWordFromMeta, keywordIndex, type KeyWordChoice } from '../../utils/keyword';
 
 type CaptionLike = Pick<CaptionSegment, 'text' | 'start' | 'end' | 'words' | 'language' | 'meta'>;
@@ -19,18 +20,26 @@ const TIMED: CaptionAnimation[] = ['typewriter', 'karaoke', 'highlight'];
  * Sinhala glyph strokes; layering gives a clean outside outline in every browser.
  * Both layers contain identical markup so they wrap identically.
  */
-export const CaptionBox = memo(function CaptionBox({
-  caption,
-  style,
-  scale,
-  animate = true,
-}: {
+export const CaptionBox = memo(function CaptionBox(props: CaptionBoxProps) {
+  return props.style.hook && props.style.hook !== 'none' ? <HookCaption {...props} /> : <PlainCaptionBox {...props} />;
+});
+
+interface CaptionBoxProps {
   caption: CaptionLike;
   style: CaptionStyle;
   scale: number;
   /** When false, render the final state (thumbnails, paused ghost previews). */
   animate?: boolean;
-}) {
+  /** Width of the video on screen in px, for hook layouts (default: a 1080 px wide frame). */
+  frameWidth?: number;
+}
+
+function PlainCaptionBox({
+  caption,
+  style,
+  scale,
+  animate = true,
+}: CaptionBoxProps) {
   const box = useMemo(() => captionBoxStyle(style, scale), [style, scale]);
   const timed = animate && TIMED.includes(style.animation);
   // Line transitions work per word; typewriter already reveals text its own way.
@@ -56,7 +65,7 @@ export const CaptionBox = memo(function CaptionBox({
       </span>
     </div>
   );
-});
+}
 
 function StaticText({ text }: { text: string }) {
   return <>{text || ' '}</>;

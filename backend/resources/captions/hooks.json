@@ -1,0 +1,57 @@
+{
+  "hooks": [
+    {
+      "key": "poster", "label": "Poster",
+      "rows": [
+        { "size": 0.62, "priority": 4, "dx": 1.2, "color": "text", "decor": { "kind": "circle", "color": "#FF3D7F" } },
+        { "size": 1.5, "priority": 2, "color": "text" },
+        { "size": 0.62, "priority": 3, "grow": true, "gap": 0.04, "rot": -4, "color": "boxText", "box": { "color": "box", "padX": 0.35, "padY": 0.06, "radius": 0.06 } },
+        { "size": 1.05, "priority": 5, "grow": true, "gap": 0.1, "color": "text" },
+        { "size": 2, "priority": 1, "gap": 0.1, "color": "key", "decor": { "kind": "underline", "color": "#C65CFF" } }
+      ]
+    },
+    {
+      "key": "slam", "label": "Slam",
+      "rows": [
+        { "size": 2.5, "priority": 1, "color": "text" },
+        { "size": 0.68, "priority": 3, "gap": -0.62, "dx": 1.3, "rot": -7, "color": "#000000", "box": { "color": "key", "padX": 0.3, "padY": 0.04, "radius": 0.06 } },
+        { "size": 1.02, "priority": 2, "grow": true, "gap": 0.12, "color": "boxText", "box": { "color": "box", "padX": 0.45, "padY": 0.14, "radius": 0.04 } },
+        { "size": 0.62, "priority": 4, "gap": 0.22, "color": "text", "decor": { "kind": "circle", "color": "box" } }
+      ]
+    },
+    {
+      "key": "glow", "label": "Glow",
+      "rows": [
+        { "size": 0.65, "priority": 4, "color": "text" },
+        { "size": 1.5, "priority": 3, "color": "text" },
+        { "size": 0.6, "priority": 5, "gap": -0.42, "dx": 0.7, "rot": -6, "color": "boxText", "box": { "color": "box", "padX": 0.3, "padY": 0.04, "radius": 0.06 } },
+        { "size": 0.85, "priority": 2, "grow": true, "gap": 0.05, "color": "text" },
+        { "size": 2.2, "priority": 1, "color": "key", "glow": true }
+      ]
+    },
+    {
+      "key": "arrow", "label": "Arrow",
+      "rows": [
+        { "size": 0.65, "priority": 3, "color": "text" },
+        { "size": 1.2, "priority": 2, "grow": true, "color": "text" },
+        { "size": 1.35, "priority": 1, "gap": 0.16, "color": "boxText", "box": { "color": "box", "padX": 0.4, "padY": 0.16, "radius": 0.04 }, "decor": { "kind": "arrow", "color": "key" } }
+      ]
+    },
+    {
+      "key": "stopper", "label": "Stopper",
+      "rows": [
+        { "size": 0.75, "priority": 3, "grow": true, "color": "text", "decor": { "kind": "underline", "color": "key" } },
+        { "size": 1.7, "priority": 1, "color": "key" },
+        { "size": 1.7, "priority": 2, "color": "text" },
+        { "size": 0.72, "priority": 4, "grow": true, "gap": 0.08, "color": "boxText", "box": { "color": "box", "padX": 0.4, "padY": 0.08, "radius": 0.04 } }
+      ]
+    },
+    {
+      "key": "bars", "label": "Tilted bars",
+      "rows": [
+        { "size": 1.05, "priority": 2, "grow": true, "rot": -4, "color": "boxText", "box": { "color": "box", "padX": 0.4, "padY": 0.1, "radius": 0.05 } },
+        { "size": 1.05, "priority": 1, "grow": true, "gap": 0.04, "dx": 0.35, "rot": -4, "color": "#000000", "box": { "color": "key", "padX": 0.4, "padY": 0.1, "radius": 0.05 } }
+      ]
+    }
+  ]
+}

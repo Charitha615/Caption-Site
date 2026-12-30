@@ -51,6 +51,8 @@ class CaptionStyleNormalizer
         'emphasis' => 'none',
         'emphasisColor' => '#B6FF3B',
         'emphasisScale' => 160,
+        // Hook layout: words stacked like a poster (resources/captions/hooks.json).
+        'hook' => 'none',
     ];
 
     /** [min, max] for numeric properties. */
@@ -86,6 +88,7 @@ class CaptionStyleNormalizer
         'textTransform' => ['none', 'uppercase'],
         'lineTransition' => ['none', 'cascade', 'reveal'],
         'emphasis' => ['none', 'keyword', 'stack'],
+        'hook' => ['none', 'poster', 'slam', 'glow', 'arrow', 'stopper', 'bars'],
     ];
 
     public const COLORS = ['textColor', 'highlightColor', 'highlightTextColor', 'outlineColor', 'shadowColor', 'backgroundColor', 'emphasisColor'];

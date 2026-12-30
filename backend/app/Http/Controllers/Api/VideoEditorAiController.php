@@ -39,6 +39,9 @@ class VideoEditorAiController extends Controller
     /** Lines sent to the text model in one request. */
     private const TEXT_BATCH = 150;
 
+    /** Still frames accepted for one auto-style review. */
+    public const MAX_STYLE_FRAMES = 8;
+
     public function __construct(
         private AIProviderFactory $providers,
         private UsageService $usage,
@@ -176,6 +179,51 @@ class VideoEditorAiController extends Controller
         };
 
         return $this->successResponse($task === 'highlights' ? ['moments' => $result] : ['lines' => $result], 'Done');
+    }
+
+    /**
+     * Auto-style (video editor and Caption Studio): what the video needs from its captions, judged
+     * from the caption text and a few small still frames made in the browser. The frames are only
+     * passed on to the AI, never stored. The browser turns the answer into styles.
+     */
+    public function autoStyle(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $this->usage->ensureCanUseEditorAi($user);
+        $validated = $request->validate([
+            'lines' => ['required', 'array', 'min:1', 'max:2000'],
+            'lines.*.start' => ['required', 'numeric', 'min:0'],
+            'lines.*.end' => ['required', 'numeric', 'min:0'],
+            'lines.*.text' => ['required', 'string', 'max:1000'],
+            'frames' => ['nullable', 'array', 'max:'.self::MAX_STYLE_FRAMES],
+            'frames.*.time' => ['required', 'numeric', 'min:0'],
+            // Base64 JPEG of a small frame (the browser sends about 50 KB each).
+            'frames.*.image' => ['required', 'string', 'max:400000', function (string $attribute, mixed $value, \Closure $fail) {
+                $bytes = is_string($value) ? base64_decode($value, true) : false;
+                if ($bytes === false || (@getimagesizefromstring($bytes)['mime'] ?? null) !== 'image/jpeg') {
+                    $fail('This frame is not a JPEG picture.');
+                }
+            }],
+        ]);
+        $lines = array_map(fn ($l) => ['start' => (float) $l['start'], 'end' => (float) $l['end'], 'text' => (string) $l['text']], array_values($validated['lines']));
+        $frames = array_map(fn ($f) => ['time' => (float) $f['time'], 'image' => (string) $f['image']], array_values($validated['frames'] ?? []));
+
+        $assistant = $this->providers->textAssistantForUser($user);
+        $batches = array_chunk($lines, self::TEXT_BATCH);
+        $this->usage->ensureCanRequestAI($user, count($batches));
+        $result = null;
+        foreach ($batches as $batch) {
+            // The look is decided once, with the pictures; later batches only sort their own lines.
+            $answer = $assistant->autoStyle($batch, $result === null ? $frames : []);
+            $this->usage->record($user, UsageRecord::ACTION_AI_REQUEST, 1, 'requests', null, ['provider' => 'editor-auto-style', 'model' => $assistant->model()]);
+            if ($result === null) {
+                $result = $answer;
+            } else {
+                array_push($result['lines'], ...$answer['lines']);
+            }
+        }
+
+        return $this->successResponse($result, 'Done');
     }
 
     /** AI voice-over: speech for a text, as a WAV file. */

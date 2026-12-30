@@ -355,4 +355,73 @@ class VideoEditorAiTest extends TestCase
         Http::assertSent(fn ($request) => $request['generation_config']['speech_config'] === [['voice' => 'Kore']]
             && $request['input'][0]['content'][0] === ['type' => 'text', 'text' => 'Hello']);
     }
+
+    private function jpeg(): string
+    {
+        ob_start();
+        imagejpeg(imagecreatetruecolor(16, 9));
+
+        return base64_encode((string) ob_get_clean());
+    }
+
+    public function test_auto_style_is_pro_and_only_takes_a_few_jpeg_frames(): void
+    {
+        $lines = [['start' => 0, 'end' => 2, 'text' => 'මේක බලන්න'], ['start' => 2, 'end' => 4, 'text' => 'මිල රු. 4,500 යි'], ['start' => 4, 'end' => 6, 'text' => 'හරි ලස්සනයි']];
+        [, $free] = $this->userWithToken();
+        $this->withHeaders($free)->postJson('/api/video-editor/ai/auto-style', ['lines' => $lines])->assertStatus(402);
+
+        $this->app['auth']->forgetGuards();
+        [$user, $headers] = $this->userWithToken(['plan' => 'pro', 'plan_expires_at' => now()->addMonth()]);
+        $post = fn (array $data) => $this->withHeaders($headers)->postJson('/api/video-editor/ai/auto-style', $data);
+        $frame = ['time' => 1, 'image' => $this->jpeg()];
+
+        $post(['lines' => $lines, 'frames' => [$frame]])->assertOk()
+            ->assertJsonPath('data.lines.0.role', 'hook')
+            ->assertJsonPath('data.lines.1', ['role' => 'detail', 'key_word' => '4,500'])
+            ->assertJsonPath('data.lines.2.role', 'normal')
+            ->assertJsonCount(1, 'data.frame_places');
+        $this->assertSame(1, UsageRecord::where('user_id', $user->id)->where('action', UsageRecord::ACTION_AI_REQUEST)->count());
+
+        $post(['lines' => []])->assertStatus(422);
+        $post(['lines' => $lines, 'frames' => [['time' => 1, 'image' => base64_encode('not a picture')]]])->assertStatus(422)->assertJsonValidationErrors('frames.0.image');
+        $post(['lines' => $lines, 'frames' => array_fill(0, 9, $frame)])->assertStatus(422)->assertJsonValidationErrors('frames');
+    }
+
+    public function test_auto_style_long_videos_are_sorted_in_batches(): void
+    {
+        [$user, $headers] = $this->userWithToken(['plan' => 'pro', 'plan_expires_at' => now()->addMonth()]);
+        $lines = array_map(fn ($i) => ['start' => $i, 'end' => $i + 1, 'text' => 'line'], range(0, 200));
+
+        $this->withHeaders($headers)->postJson('/api/video-editor/ai/auto-style', ['lines' => $lines])->assertOk()->assertJsonCount(201, 'data.lines');
+        $this->assertSame(2, UsageRecord::where('user_id', $user->id)->where('action', UsageRecord::ACTION_AI_REQUEST)->count());
+    }
+
+    public function test_gemini_auto_style_sends_the_frames_and_keeps_only_valid_answers(): void
+    {
+        Http::fake(['*' => Http::response(['candidates' => [['content' => ['parts' => [['text' => json_encode([
+            'mood' => 'angry', 'accent' => 'lime', 'background' => 'busy', 'place' => 'top', 'frame_places' => ['middle', 'left'],
+            'important' => [
+                ['number' => 1, 'role' => 'hook', 'key_word' => 'SALE'],
+                ['number' => 2, 'role' => 'detail', 'key_word' => 'only Rs 500'],
+                ['number' => 3, 'role' => 'detail', 'key_word' => 'missing'],
+                ['number' => 9, 'role' => 'hook', 'key_word' => 'x'],
+            ],
+        ])]]]]]])]);
+        $line = fn (string $text) => ['start' => 0.0, 'end' => 1.0, 'text' => $text];
+
+        $answer = (new GeminiTextAssistant('key', 'gemini-test', 'https://ai.test'))->autoStyle(
+            [$line('Big "sale" today'), $line('It is only Rs 500!'), $line('Come and see'), $line('Bye')],
+            [['time' => 1.0, 'image' => 'AAAA'], ['time' => 5.0, 'image' => 'BBBB']],
+        );
+
+        $this->assertSame(['energetic', 'lime', 'busy', 'top', ['middle', 'top']], [$answer['mood'], $answer['accent'], $answer['background'], $answer['place'], $answer['frame_places']]);
+        $this->assertSame([
+            ['role' => 'hook', 'key_word' => 'sale'],
+            ['role' => 'detail', 'key_word' => '500'],
+            ['role' => 'detail', 'key_word' => ''],
+            ['role' => 'normal', 'key_word' => ''],
+        ], $answer['lines']);
+        Http::assertSent(fn ($request) => $request['contents'][0]['parts'][2]['inline_data'] === ['mime_type' => 'image/jpeg', 'data' => 'AAAA']
+            && count($request['contents'][0]['parts']) === 5);
+    }
 }

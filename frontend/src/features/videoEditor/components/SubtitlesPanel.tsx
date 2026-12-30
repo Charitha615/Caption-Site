@@ -14,6 +14,7 @@ import { useVideoEditorStore } from '../store';
 import { OPEN_CAPTION_STUDIO } from './CaptionStudioDialog';
 import { awayAction, trackTask, useTaskState } from '../tasks';
 import { SubtitleImportDialog } from './subtitles/SubtitleImportDialog';
+import { AutoStyle } from './subtitles/AutoStyle';
 import { SubtitleLines } from './subtitles/SubtitleLines';
 import { SubtitleStyle } from './subtitles/SubtitleStyle';
 import { OPEN_SUBTITLES, linesOf, takeRequestedTab, toTxt, toVtt, type SubtitlesTab } from './subtitles/shared';
@@ -450,6 +451,7 @@ export function SubtitlesPanel() {
               </select>
             </label>
           )}
+          <AutoStyle lines={lines} />
           <div className="ve-sub-tabs" role="tablist" aria-label="Subtitles">
             {TABS.map((t) => (
               <button key={t.id} type="button" role="tab" id={`ve-sub-tab-${t.id}`} aria-selected={tab === t.id} aria-controls="ve-sub-tabpanel" className={tab === t.id ? 'is-on' : ''} onClick={() => setTab(t.id)}>

@@ -4,6 +4,7 @@ import { useCaptionStore, type StyleTarget } from '../../../../stores/editor/cap
 import { FONT_WEIGHTS, LATIN_FONTS, SINHALA_FONTS } from '../../model/fonts';
 import { ALIGN_POSITIONS, ANIMATIONS } from '../../model/presets';
 import type { AlignMatrix, CaptionStyle } from '../../model/types';
+import { HOOKS, hookOffFor } from '../../utils/hook';
 import { ColorField, Field, Section, Segmented, SliderField } from '../controls';
 import { usePlan } from '../../../../hooks/usePlan';
 
@@ -17,11 +18,12 @@ const MATRIX: AlignMatrix[] = ['top-left', 'top-center', 'top-right', 'mid-left'
 export const StyleControls = memo(function StyleControls({ value, target }: { value: CaptionStyle; target: StyleTarget }) {
   const set = useCallback(
     <K extends keyof CaptionStyle>(key: K, v: CaptionStyle[K]) => {
-      useCaptionStore.getState().updateStyle({ [key]: v } as Partial<CaptionStyle>, target, key);
+      useCaptionStore.getState().updateStyle({ [key]: v, ...hookOffFor(key) } as Partial<CaptionStyle>, target, key);
     },
     [target]
   );
 
+  const hookOn = !!value.hook && value.hook !== 'none';
   const plan = usePlan();
   const proBadge = plan.known && !plan.features.premium_styles
     ? <span className="ed-pro-badge" title="Exporting this needs Pro">Pro</span>
@@ -75,6 +77,20 @@ export const StyleControls = memo(function StyleControls({ value, target }: { va
             { value: 'uppercase', label: 'ENGLISH CAPS', tip: 'Capitalises English letters; Sinhala is unchanged' },
           ]}
         />
+      </Section>
+
+      <Section title="Hook layout" actions={proBadge}>
+        <select className="ed-input" aria-label="Hook layout" value={value.hook ?? 'none'} onChange={(e) => set('hook', e.target.value as CaptionStyle['hook'])}>
+          <option value="none">Off</option>
+          {HOOKS.map((h) => <option key={h.key} value={h.key}>{h.label}</option>)}
+        </select>
+        <p className="ed-help">Words stack up like a poster as they are spoken. Picking an animation, line in / out or key word turns it off.</p>
+        {hookOn && (
+          <div className="ed-grid-2">
+            <ColorField label="Big word" value={value.emphasisColor} onChange={(v) => set('emphasisColor', v)} />
+            <ColorField label="Text in box" value={value.highlightTextColor} onChange={(v) => set('highlightTextColor', v)} />
+          </div>
+        )}
       </Section>
 
       <Section title="Line in / out">

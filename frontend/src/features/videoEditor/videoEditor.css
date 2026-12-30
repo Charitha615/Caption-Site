@@ -687,6 +687,8 @@
   border-radius: 8px; background: none; color: #c3c8d1; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
 }
 .ve-reset-btn:hover { background: var(--ve-hover); color: var(--editor-text); }
+.ve-autostyle { display: flex; flex-direction: column; gap: 8px; }
+.ve-autostyle .ve-export { justify-content: center; }
 .ve-reset-options { display: flex; flex-direction: column; gap: 10px; }
 .ve-reset-option {
   display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 14px; text-align: left;
@@ -892,6 +894,7 @@ button.ve-cloud { border: 0; background: none; font: inherit; cursor: pointer; }
 .ve-preset-delete:hover { color: #f87171; }
 .ve-tile-art.ve-preset-art { padding: 6px; overflow: hidden; background: linear-gradient(160deg, #3b3355, #111018); }
 .ve-tile-art.ve-preset-art > * { max-width: 100%; }
+.ve-tile-art.ve-preset-art > .cap-hook { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); }
 .ve-preset-art .cap-box { display: block; max-width: 100%; white-space: pre-wrap; overflow-wrap: break-word; box-decoration-break: clone; -webkit-box-decoration-break: clone; font-synthesis: style; }
 .ve-preset-art .cap-text { position: relative; display: block; }
 .ve-preset-art .cap-layer-stroke { display: block; }

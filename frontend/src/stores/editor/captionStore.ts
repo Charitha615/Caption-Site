@@ -12,6 +12,7 @@ import {
   withTiming,
 } from '../../features/editor/model/captionOps';
 import { DEFAULT_STYLE, PRESETS_BY_KEY, applyPresetLook, type PresetLook } from '../../features/editor/model/presets';
+import { styleDifference, type AutoStylePlan } from '../../features/editor/utils/autoStyle';
 import { keyWordFromMeta, type KeyWordChoice } from '../../features/editor/utils/keyword';
 import type {
   CanvasSettings,
@@ -100,6 +101,8 @@ interface CaptionState extends CaptionDocument {
   applyPreset: (key: string, target: StyleTarget) => void;
   /** Apply a saved template (full style, incl. layout) to the project or one caption. */
   applyTemplateStyle: (style: Partial<CaptionStyle>, presetId: string, label: string, target: StyleTarget) => void;
+  /** Styles every caption from an auto-style plan, in one undo step. False when none of its captions exist any more. */
+  applyAutoStyle: (plan: Pick<AutoStylePlan, 'base' | 'lines'>) => boolean;
   saveCustomPreset: (label: string) => string;
   deleteCustomPreset: (id: string) => void;
   setCanvas: (patch: Partial<CanvasSettings>) => void;
@@ -399,6 +402,23 @@ export const useCaptionStore = create<CaptionState>()((set, get) => ({
       return { captions: replaceCaption(d.captions, target, { ...c, styleOverride: { ...(c.styleOverride ?? {}), ...patch } }) };
     });
   },
+
+  applyAutoStyle: ({ base, lines }) =>
+    get().commit('Auto-style', (d) => {
+      const byId = new Map(lines.map((l) => [l.id, l]));
+      if (!d.captions.some((c) => byId.has(c.id))) return null;
+      return {
+        style: base,
+        captions: d.captions.map((c) => {
+          const line = byId.get(c.id);
+          if (!line) return c;
+          const own = styleDifference(line.style, base);
+          const { key_word: _old, ...rest } = (c.meta ?? {}) as Record<string, unknown>;
+          const meta = line.keyWord === undefined ? rest : { ...rest, key_word: line.keyWord };
+          return { ...c, styleOverride: Object.keys(own).length ? own : null, meta: Object.keys(meta).length ? meta : undefined };
+        }),
+      };
+    }),
 
   saveCustomPreset: (label) => {
     const id = `custom-${createId()}`;

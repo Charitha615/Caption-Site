@@ -17,7 +17,7 @@ const SNAP_PCT = 1.5;
  * "ghost" so it can be styled and positioned without seeking.
  * Drag the caption to reposition it (snaps to the frame's centre lines).
  */
-export const CaptionOverlay = memo(function CaptionOverlay({ scale }: { scale: number }) {
+export const CaptionOverlay = memo(function CaptionOverlay({ scale, frameWidth }: { scale: number; /** Width of the video on screen, in px. */ frameWidth?: number }) {
   const activeId = useActiveCaptionId();
   const selectedId = useEditorStore((s) => s.selectedCaptionId);
   const isPlaying = useVideoStore((s) => s.isPlaying);
@@ -90,7 +90,7 @@ export const CaptionOverlay = memo(function CaptionOverlay({ scale }: { scale: n
         title="Drag to reposition · click to select"
       >
         {/* key restarts the entrance animation for each new caption */}
-        <CaptionBox key={caption.id} caption={caption} style={style} scale={scale} animate={!isGhost} />
+        <CaptionBox key={caption.id} caption={caption} style={style} scale={scale} animate={!isGhost} frameWidth={frameWidth} />
       </div>
     </div>
   );

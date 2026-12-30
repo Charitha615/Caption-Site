@@ -26,6 +26,8 @@ use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\SessionController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\SubjectMaskController;
+use App\Http\Controllers\Api\SupportChatController;
+use App\Http\Controllers\Api\TutorialController;
 use App\Http\Controllers\Api\UploadSessionController;
 use App\Http\Controllers\Api\UsageController;
 use App\Http\Controllers\Api\VideoEditorAiController;
@@ -58,6 +60,9 @@ Route::middleware('signed')->group(function () {
 
 // Approved creator reviews (login / sign-up screens). Public, read-only.
 Route::get('/reviews', [ReviewController::class, 'index'])->middleware('throttle:60,1');
+
+// Support chat, open to visitors too (a bearer token, if sent, tells it the user's plan).
+Route::post('/support/chat', [SupportChatController::class, 'store'])->middleware('throttle:support-chat');
 
 Route::prefix('auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:register');
@@ -126,6 +131,14 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/email-domains', [AdminEmailDomainController::class, 'index']);
         Route::post('/email-domains', [AdminEmailDomainController::class, 'store']);
         Route::delete('/email-domains/{domain}', [AdminEmailDomainController::class, 'destroy']);
+    });
+
+    // Learn page: how-to videos (YouTube).
+    Route::get('/tutorials', [TutorialController::class, 'index']);
+    Route::middleware('can:manage-tutorials')->prefix('admin')->group(function () {
+        Route::post('/tutorials', [TutorialController::class, 'store']);
+        Route::put('/tutorials/{tutorial}', [TutorialController::class, 'update']);
+        Route::delete('/tutorials/{tutorial}', [TutorialController::class, 'destroy']);
     });
 
     // Problem reports from the editors.
@@ -208,6 +221,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::prefix('video-editor/ai')->middleware('throttle:editor-ai')->group(function () {
         Route::post('/transcribe', [VideoEditorAiController::class, 'transcribe']);
         Route::post('/text', [VideoEditorAiController::class, 'text']);
+        Route::post('/auto-style', [VideoEditorAiController::class, 'autoStyle']);
         Route::post('/speech', [VideoEditorAiController::class, 'speech']);
         Route::post('/dialogue', [VideoEditorAiController::class, 'dialogue']);
         Route::get('/voices', [VideoEditorAiController::class, 'voices']);

@@ -19,4 +19,19 @@ return [
     /** New reports a user can send per hour. */
     'reports_per_hour' => (int) env('SUPPORT_REPORTS_PER_HOUR', 10),
 
+    /*
+     | Support chat (App\Services\AI\SupportAssistant). It runs on the platform's GEMINI_API_KEY for
+     | everyone, visitors included, so messages are capped per person and for the whole site.
+     */
+    'chat' => [
+        'per_minute' => 8,
+        'per_day' => (int) env('SUPPORT_CHAT_PER_DAY', 60),
+        'site_per_day' => (int) env('SUPPORT_CHAT_SITE_PER_DAY', 2000),
+        // Earlier messages sent with a question, and the longest question.
+        'max_messages' => 16,
+        'max_characters' => 1000,
+        // Seconds to wait for each model (the main one, then two fallbacks).
+        'timeout' => 10,
+    ],
+
 ];

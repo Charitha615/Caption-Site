@@ -9,6 +9,7 @@ import { loadSubjectSegmenter } from '../../../../utils/subjectMask';
 import { CaptionBox } from '../../../editor/components/player/CaptionBox';
 import { FONT_WEIGHTS, LATIN_FONTS, SINHALA_FONTS, ensureEditorFonts } from '../../../editor/model/fonts';
 import { ALIGN_POSITIONS, ANIMATIONS, LAYOUT_TEMPLATES, applyPresetLook } from '../../../editor/model/presets';
+import { HOOKS, hookOffFor } from '../../../editor/utils/hook';
 import { sanitizeStyle, toHex } from '../../../editor/utils/captionStyle';
 import type { AlignMatrix, CaptionStyle } from '../../../editor/model/types';
 import type { Clip, SubtitleLook, TextStyle } from '../../model';
@@ -25,7 +26,7 @@ const BEHIND_LOOK: Partial<CaptionStyle> = {
 };
 
 /** Thumbnails show text at ~15 px so long samples fit, keeping each preset's look. */
-const previewScale = (style: CaptionStyle) => Math.min(0.3, 15 / Math.max(1, style.fontSize)) * (style.emphasis === 'stack' ? 0.7 : 1);
+const previewScale = (style: CaptionStyle) => Math.min(0.3, 15 / Math.max(1, style.fontSize)) * (style.hook && style.hook !== 'none' ? 0.55 : style.emphasis === 'stack' ? 0.7 : 1);
 
 function PresetTile({ label, description, sample, style, selected, pro, onApply, onDelete }: {
   label: string; description: string; sample: string; style: CaptionStyle; selected: boolean; pro: boolean; onApply: () => void; onDelete?: () => void;
@@ -138,7 +139,7 @@ export function SubtitleStyle({ trackId, lines }: { trackId: string; lines: Clip
     } else if (k === 'behindSubject') {
       apply({ behindSubject: v as boolean });
     } else {
-      apply((s) => ({ look: { ...lookFor(s), [k]: v } as SubtitleLook }), k);
+      apply((s) => ({ look: { ...lookFor(s), [k]: v, ...hookOffFor(k) } as SubtitleLook }), k);
     }
   };
   /** Several studio properties at once (layouts, the position matrix). */
@@ -173,6 +174,7 @@ export function SubtitleStyle({ trackId, lines }: { trackId: string; lines: Clip
 
   const proBadge = proLocked ? <span className="ve-pro-badge" title="Exporting this needs Pro">Pro</span> : null;
   const animation = value.animation;
+  const hookOn = !!value.hook && value.hook !== 'none';
 
   return (
     <>
@@ -339,6 +341,17 @@ export function SubtitleStyle({ trackId, lines }: { trackId: string; lines: Clip
         />
       </Section>
 
+      <Section title="Hook layout">
+        {proBadge}
+        <Chips<NonNullable<CaptionStyle['hook']>>
+          label="Hook layout"
+          value={value.hook ?? 'none'}
+          onChange={(v) => set('hook', v)}
+          options={[{ value: 'none', label: 'Off' }, ...HOOKS.map((h) => ({ value: h.key, label: h.label }))]}
+        />
+        <p className="ve-panel-hint">Words stack up like a poster as they are spoken. Picking a motion, line in / out or key word turns it off.</p>
+      </Section>
+
       <Section title="Line in / out">
         <Chips<CaptionStyle['lineTransition']>
           label="Line in and out"
@@ -377,7 +390,8 @@ export function SubtitleStyle({ trackId, lines }: { trackId: string; lines: Clip
         <div className="ve-field-row is-wrap">
           <Colour label="Text" value={value.textColor} onChange={(v) => set('textColor', v)} />
           <Colour label="Highlight" value={value.highlightColor} onChange={(v) => set('highlightColor', v)} />
-          {animation === 'highlight' && <Colour label="Text in box" value={value.highlightTextColor} onChange={(v) => set('highlightTextColor', v)} />}
+          {(animation === 'highlight' || hookOn) && <Colour label="Text in box" value={value.highlightTextColor} onChange={(v) => set('highlightTextColor', v)} />}
+          {hookOn && <Colour label="Big word" value={value.emphasisColor} onChange={(v) => set('emphasisColor', v)} />}
         </div>
         {(animation === 'karaoke' || animation === 'highlight') && (
           <Slider label="Spoken word zoom" value={value.activeWordScale} min={100} max={150} format={(v) => `${v}%`} onChange={(v) => set('activeWordScale', v)} />

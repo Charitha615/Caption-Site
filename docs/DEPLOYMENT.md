@@ -209,7 +209,7 @@ server {
     add_header X-Frame-Options DENY;
     add_header X-Content-Type-Options nosniff;
     add_header Referrer-Policy strict-origin-when-cross-origin;
-    add_header Content-Security-Policy "default-src 'self'; connect-src 'self' https://api.example.com; img-src 'self' data: blob: https://api.example.com https://images.unsplash.com https://*.r2.cloudflarestorage.com; media-src 'self' blob: https://api.example.com https://*.r2.cloudflarestorage.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-ancestors 'none'";
+    add_header Content-Security-Policy "default-src 'self'; connect-src 'self' https://api.example.com; img-src 'self' data: blob: https://api.example.com https://images.unsplash.com https://i.ytimg.com https://*.r2.cloudflarestorage.com; frame-src https://www.youtube-nocookie.com; media-src 'self' blob: https://api.example.com https://*.r2.cloudflarestorage.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-ancestors 'none'";
 }
 ```
 

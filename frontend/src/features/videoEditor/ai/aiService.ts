@@ -2,6 +2,8 @@ import axios from 'axios';
 import { apiClient } from '../../../services/api';
 import { toAppError } from '../../../services/errors';
 import type { ApiResponse } from '../../../types/api';
+import type { StillFrame } from '../../../utils/videoFrames';
+import type { AutoStyleReview } from '../../editor/utils/autoStyle';
 
 /** Calls to the editor's AI endpoints. Errors are shown by the panels, so requests are silent. */
 
@@ -116,6 +118,13 @@ export const aiService = {
     const payload = { task: 'highlights', transcript, count, ...(length ? { min_seconds: length.min, max_seconds: length.max } : {}) };
     const res = await apiClient.post<ApiResponse<{ moments: Moment[] }>>('/video-editor/ai/text', payload, { timeout: AI_TIMEOUT, silent: true });
     return res.data.data?.moments ?? [];
+  },
+
+  /** What the captions need: the video's mood, where captions fit, and which lines matter (see editor/utils/autoStyle). */
+  async autoStyle(lines: { start: number; end: number; text: string }[], frames: StillFrame[]): Promise<AutoStyleReview> {
+    const res = await apiClient.post<ApiResponse<AutoStyleReview>>('/video-editor/ai/auto-style', { lines, frames }, { timeout: AI_TIMEOUT, silent: true });
+    if (!res.data.data) throw new Error('The AI did not answer. Please try again.');
+    return res.data.data;
   },
 
   /**

@@ -74,7 +74,7 @@ class CaptionStylingTest extends TestCase
     {
         $backend = json_decode(file_get_contents(resource_path('captions/presets.json')), true);
         $keys = array_column($backend['presets'], 'key');
-        $this->assertSame(['linekaraoke', 'spotlight', 'hormozi', 'wordbox', 'modern', 'bold', 'minimal', 'cinema', 'youtube', 'tiktok', 'classic', 'neon', 'ember', 'goldglow', 'nightpill', 'lemonpill', 'keystack', 'keypop', 'wordrise', 'sunsetwipe', 'cherrytilt', 'voltburst'], $keys);
+        $this->assertSame(['linekaraoke', 'spotlight', 'hormozi', 'wordbox', 'modern', 'bold', 'minimal', 'cinema', 'youtube', 'tiktok', 'classic', 'neon', 'ember', 'goldglow', 'nightpill', 'lemonpill', 'keystack', 'keypop', 'wordrise', 'sunsetwipe', 'cherrytilt', 'voltburst', 'hookposter', 'hookslam', 'hookglow', 'hookarrow', 'hookstopper', 'hookbars'], $keys);
         foreach ($backend['presets'] as $preset) {
             $this->assertSame([], $this->normalizer->errors($preset['style']), "preset {$preset['key']}");
         }

@@ -19,6 +19,7 @@ export const TASK_LABELS: Record<string, string> = {
   openShort: 'Making a Short',
   exportShorts: 'Exporting Shorts',
   reframe: 'Reframing',
+  autoStyle: 'Styling the subtitles',
 };
 
 /**

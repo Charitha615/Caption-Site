@@ -6,6 +6,8 @@ interface Props {
   /** Changing this key (e.g. the route path) clears a previous error. */
   resetKey?: string;
   fullScreen?: boolean;
+  /** Shown instead of the error screen (null = nothing), for extras the page works without. */
+  fallback?: React.ReactNode;
 }
 
 interface State {
@@ -37,6 +39,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
   render() {
     if (!this.state.error) return this.props.children;
+    if (this.props.fallback !== undefined) return this.props.fallback;
 
     return (
       <div style={this.props.fullScreen ? { minHeight: '100vh', display: 'grid', placeItems: 'center', background: 'var(--bg-main)' } : { padding: '48px 16px' }}>

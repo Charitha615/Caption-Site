@@ -41,4 +41,21 @@ class FakeTextAssistant implements TextAssistantInterface
             'score' => 7,
         ], $lines), 0, $count);
     }
+
+    /** The first line is the hook; lines with a number are details with that number highlighted. */
+    public function autoStyle(array $lines, array $frames): array
+    {
+        return [
+            'mood' => 'energetic',
+            'accent' => 'yellow',
+            'background' => 'dark',
+            'place' => 'bottom',
+            'frame_places' => array_fill(0, count($frames), 'bottom'),
+            'lines' => array_map(function ($line, $i) {
+                $number = preg_match('/\S*\d\S*/u', $line['text'], $m) ? GeminiTextAssistant::wordIn($line['text'], $m[0]) : '';
+
+                return ['role' => $i === 0 ? 'hook' : ($number !== '' ? 'detail' : 'normal'), 'key_word' => $number];
+            }, $lines, array_keys($lines)),
+        ];
+    }
 }

@@ -759,6 +759,198 @@
         "emphasisColor": "#B6FF3B",
         "emphasisScale": 160
       }
+    },
+    {
+      "key": "hookposter",
+      "label": "Hook Poster",
+      "description": "Words stack up like a poster as they are spoken: circled, boxed, and the last one huge and underlined.",
+      "sample": "මේක බලන්න අනිවාර්යයෙන්ම ඔයාගේ VIDEO",
+      "style": {
+        "fontSize": 64,
+        "fontWeight": 900,
+        "textColor": "#FFFFFF",
+        "emphasisColor": "#FFD92E",
+        "highlightColor": "#FFE11A",
+        "highlightTextColor": "#000000",
+        "outlineWidth": 0,
+        "shadowColor": "#000000",
+        "shadowOpacity": 65,
+        "shadowBlur": 12,
+        "shadowOffsetX": 0,
+        "shadowOffsetY": 4,
+        "backgroundOpacity": 0,
+        "animation": "none",
+        "lineTransition": "none",
+        "emphasis": "none",
+        "hook": "poster"
+      },
+      "layout": {
+        "alignMatrix": "center",
+        "positionX": 50,
+        "positionY": 60,
+        "maxWidth": 84,
+        "textAlign": "center"
+      }
+    },
+    {
+      "key": "hookslam",
+      "label": "Hook Slam",
+      "description": "The first word slams in huge, with a sticker and a red bar under it.",
+      "sample": "මේක බලන්න අනිවාර්යයෙන්ම ඔයාගේ VIDEO",
+      "style": {
+        "fontSize": 64,
+        "fontWeight": 900,
+        "textColor": "#FFFFFF",
+        "emphasisColor": "#FFE11A",
+        "highlightColor": "#D0102A",
+        "highlightTextColor": "#FFFFFF",
+        "outlineWidth": 0,
+        "shadowColor": "#000000",
+        "shadowOpacity": 65,
+        "shadowBlur": 12,
+        "shadowOffsetX": 0,
+        "shadowOffsetY": 4,
+        "backgroundOpacity": 0,
+        "animation": "none",
+        "lineTransition": "none",
+        "emphasis": "none",
+        "hook": "slam"
+      },
+      "layout": {
+        "alignMatrix": "center",
+        "positionX": 50,
+        "positionY": 60,
+        "maxWidth": 84,
+        "textAlign": "center"
+      }
+    },
+    {
+      "key": "hookglow",
+      "label": "Hook Glow",
+      "description": "Words stack up as they are spoken; the last one is huge and glows lime.",
+      "sample": "මේක බලන්න අනිවාර්යයෙන්ම ඔයාගේ VIDEO",
+      "style": {
+        "fontSize": 64,
+        "fontWeight": 900,
+        "textColor": "#FFFFFF",
+        "emphasisColor": "#A6F22E",
+        "highlightColor": "#E4FF3A",
+        "highlightTextColor": "#000000",
+        "outlineWidth": 0,
+        "shadowColor": "#000000",
+        "shadowOpacity": 65,
+        "shadowBlur": 12,
+        "shadowOffsetX": 0,
+        "shadowOffsetY": 4,
+        "backgroundOpacity": 0,
+        "animation": "none",
+        "lineTransition": "none",
+        "emphasis": "none",
+        "hook": "glow"
+      },
+      "layout": {
+        "alignMatrix": "center",
+        "positionX": 50,
+        "positionY": 60,
+        "maxWidth": 84,
+        "textAlign": "center"
+      }
+    },
+    {
+      "key": "hookarrow",
+      "label": "Hook Arrow",
+      "description": "The last word lands in a bright box with an arrow pointing at it.",
+      "sample": "මේක බලන්න අනිවාර්යයෙන්ම ඔයාගේ VIDEO",
+      "style": {
+        "fontSize": 64,
+        "fontWeight": 900,
+        "textColor": "#FFFFFF",
+        "emphasisColor": "#E4FF3A",
+        "highlightColor": "#E4FF3A",
+        "highlightTextColor": "#000000",
+        "outlineWidth": 0,
+        "shadowColor": "#000000",
+        "shadowOpacity": 65,
+        "shadowBlur": 12,
+        "shadowOffsetX": 0,
+        "shadowOffsetY": 4,
+        "backgroundOpacity": 0,
+        "animation": "none",
+        "lineTransition": "none",
+        "emphasis": "none",
+        "hook": "arrow"
+      },
+      "layout": {
+        "alignMatrix": "center",
+        "positionX": 50,
+        "positionY": 60,
+        "maxWidth": 84,
+        "textAlign": "center"
+      }
+    },
+    {
+      "key": "hookstopper",
+      "label": "Hook Stopper",
+      "description": "Two huge words in the middle, an underlined opener above and a boxed line below.",
+      "sample": "මේක බලන්න අනිවාර්යයෙන්ම ඔයාගේ VIDEO",
+      "style": {
+        "fontSize": 64,
+        "fontWeight": 900,
+        "textColor": "#FFFFFF",
+        "emphasisColor": "#E9FF2E",
+        "highlightColor": "#E9FF2E",
+        "highlightTextColor": "#000000",
+        "outlineWidth": 0,
+        "shadowColor": "#000000",
+        "shadowOpacity": 65,
+        "shadowBlur": 12,
+        "shadowOffsetX": 0,
+        "shadowOffsetY": 4,
+        "backgroundOpacity": 0,
+        "animation": "none",
+        "lineTransition": "none",
+        "emphasis": "none",
+        "hook": "stopper"
+      },
+      "layout": {
+        "alignMatrix": "center",
+        "positionX": 50,
+        "positionY": 60,
+        "maxWidth": 84,
+        "textAlign": "center"
+      }
+    },
+    {
+      "key": "hookbars",
+      "label": "Hook Bars",
+      "description": "Two tilted bars, red then yellow, that wipe in as you speak.",
+      "sample": "මේක බලන්න අනිවාර්යයෙන්ම ඔයාගේ VIDEO",
+      "style": {
+        "fontSize": 64,
+        "fontWeight": 900,
+        "textColor": "#FFFFFF",
+        "emphasisColor": "#FFE11A",
+        "highlightColor": "#D0102A",
+        "highlightTextColor": "#FFFFFF",
+        "outlineWidth": 0,
+        "shadowColor": "#000000",
+        "shadowOpacity": 65,
+        "shadowBlur": 12,
+        "shadowOffsetX": 0,
+        "shadowOffsetY": 4,
+        "backgroundOpacity": 0,
+        "animation": "none",
+        "lineTransition": "none",
+        "emphasis": "none",
+        "hook": "bars"
+      },
+      "layout": {
+        "alignMatrix": "center",
+        "positionX": 50,
+        "positionY": 60,
+        "maxWidth": 84,
+        "textAlign": "center"
+      }
     }
   ]
 }

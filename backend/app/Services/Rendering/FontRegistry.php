@@ -61,7 +61,54 @@ class FontRegistry
         return $this->factorCache[$family] = $factor;
     }
 
-    /** @var array<string, list<array{name: string, weight: int, italic: bool}>>|null */
+    /** @var array<string, array<int, float>> */
+    protected array $advanceCache = [];
+
+    /**
+     * Width of one script run in em, from the face captions use for (family, weight, italic).
+     * Not shaped: close enough to place boxes and underlines around centred text.
+     */
+    public function runWidth(string $family, int $weight, bool $italic, string $text): float
+    {
+        $name = $this->face($family, $weight, $italic)['name'];
+        $key = "{$family}|{$name}|{$weight}|".($italic ? 1 : 0);
+        if (! isset($this->advanceCache[$key])) {
+            $face = $this->face($family, $weight, $italic);
+            $file = null;
+            foreach ($this->faces()[$family] ?? [] as $f) {
+                if ($f['name'] === $face['name'] && $f['weight'] === $face['weight'] && $f['italic'] === $face['italic']) {
+                    $file = $f['file'];
+                    break;
+                }
+            }
+            $this->advanceCache[$key] = ($file ? TrueTypeMetrics::advances($file) : null) ?? [];
+        }
+        $widths = $this->advanceCache[$key];
+        $sum = 0.0;
+        // What Sinhala shaping does to the width: two-part vowels are their parts, signs above and
+        // below take no room, and rakaransaya / reph sit under or over the letter beside them.
+        $text = strtr($text, [
+            "\u{0DDA}" => "\u{0DD9}", "\u{0DDC}" => "\u{0DD9}\u{0DCF}", "\u{0DDD}" => "\u{0DD9}\u{0DCF}", "\u{0DDE}" => "\u{0DD9}\u{0DDF}",
+            "\u{0DCA}\u{200D}\u{0DBB}" => '', "\u{0DBB}\u{0DCA}\u{200D}" => '',
+        ]);
+        $text = (string) preg_replace('/[\x{0DCA}\x{0DD2}\x{0DD3}\x{0DD4}\x{0DD6}\x{0D81}\x{200C}\x{200D}]/u', '', $text);
+        foreach (mb_str_split($text) as $ch) {
+            $sum += $widths[mb_ord($ch)] ?? 0.6;
+        }
+
+        return $sum;
+    }
+
+    /** [ascent, descent] in em, as libass uses them for the line box. */
+    public function verticalMetrics(string $family): array
+    {
+        $file = $this->findFile($family);
+        $m = $file ? TrueTypeMetrics::read($file) : null;
+
+        return $m && $m['unitsPerEm'] > 0 ? [$m['winAscent'] / $m['unitsPerEm'], $m['winDescent'] / $m['unitsPerEm']] : [0.95, 0.26];
+    }
+
+    /** @var array<string, list<array{name: string, weight: int, italic: bool, file: string}>>|null */
     protected ?array $faceIndex = null;
 
     /**
@@ -84,7 +131,7 @@ class FontRegistry
         $pool = $sameStyle ?: $faces;
         usort($pool, fn ($a, $b) => self::weightRank($weight, $a['weight']) <=> self::weightRank($weight, $b['weight']));
 
-        return $pool[0];
+        return array_diff_key($pool[0], ['file' => 1]);
     }
 
     /** CSS Fonts §5.2 weight preference: lower rank = better match. */
@@ -121,6 +168,7 @@ class FontRegistry
                 'name' => $m['family'],
                 'weight' => $m['weightClass'] ?: 400,
                 'italic' => $m['italic'] || str_contains(strtolower((string) $m['subfamily']), 'italic'),
+                'file' => $file,
             ];
         }
 

@@ -114,6 +114,7 @@ const ENUMS: Record<string, string[]> = {
   textTransform: ['none', 'uppercase'],
   lineTransition: ['none', 'cascade', 'reveal'],
   emphasis: ['none', 'keyword', 'stack'],
+  hook: ['none', 'poster', 'slam', 'glow', 'arrow', 'stopper', 'bars'],
 };
 
 const LEGACY_PX_KEYS: Array<keyof CaptionStyle> = ['fontSize', 'outlineWidth', 'shadowBlur', 'shadowOffsetX', 'shadowOffsetY', 'borderRadius', 'padding'];

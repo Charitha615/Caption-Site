@@ -63,4 +63,26 @@ interface TextAssistantInterface
      * @throws AIProviderException
      */
     public function highlights(array $lines, int $count, int $minSeconds = 5, int $maxSeconds = 60): array;
+
+    /** Answers allowed from autoStyle(). The styles themselves are chosen in the browser (utils/autoStyle.ts). */
+    public const AUTO_STYLE_MOODS = ['energetic', 'fun', 'calm', 'cinematic', 'business'];
+
+    public const AUTO_STYLE_ACCENTS = ['yellow', 'lime', 'orange', 'pink', 'cyan'];
+
+    public const AUTO_STYLE_PLACES = ['bottom', 'middle', 'top'];
+
+    public const AUTO_STYLE_BACKGROUNDS = ['dark', 'light', 'busy'];
+
+    /**
+     * Reviews a video for auto-style, from its captions and a few still frames (base64 JPEG): the
+     * mood, an accent colour, where captions fit (for the video and for each frame), and what each
+     * caption is: a 'hook', a 'detail' (with the word to highlight) or 'normal'.
+     *
+     * @param  list<array{start: float, end: float, text: string}>  $lines
+     * @param  list<array{time: float, image: string}>  $frames
+     * @return array{mood: string, accent: string, background: string, place: string, frame_places: list<string>, lines: list<array{role: string, key_word: string}>}
+     *
+     * @throws AIProviderException
+     */
+    public function autoStyle(array $lines, array $frames): array;
 }

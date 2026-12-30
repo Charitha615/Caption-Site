@@ -1930,6 +1930,11 @@ select.ed-input {
 .ed-preset-preview .cap-box {
   max-width: 100%;
 }
+/* Hook layouts are drawings: shrink the whole stack to fit the card. */
+.ed-preset-preview .cap-hook {
+  max-width: 100%;
+  max-height: 100%;
+}
 .ed-preset-meta {
   display: flex;
   flex-direction: column;

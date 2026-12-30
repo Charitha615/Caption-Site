@@ -104,6 +104,7 @@ class ProFeaturesTest extends TestCase
         $export(['emphasis' => 'stack'])->assertStatus(402)->assertJsonFragment(['message' => 'Big key words are part of Pro. Turn off "Key word" in Styles, or upgrade to Pro.']);
         $export([], ['emphasis' => 'keyword'])->assertStatus(402);
         $export(['lineTransition' => 'reveal'])->assertStatus(402);
+        $export([], ['hook' => 'poster'])->assertStatus(402)->assertJsonFragment(['message' => 'Hook captions (words stacked like a poster) are part of Pro. Pick another style, or upgrade to Pro.']);
         $export(['animation' => 'wipe'])->assertStatus(402)->assertJsonFragment(['message' => 'The Tilt and Wipe animations are part of Pro. Pick another animation, or upgrade to Pro.']);
         $export([], ['animation' => 'tilt'])->assertStatus(402);
     }
